@@ -1,0 +1,301 @@
+// Testa o banco de verdade (Postgres em WebAssembly via PGlite):
+// estrutura, cadastro por convite, permissões por nível, validações e cálculos.
+// Rodar: npm run test:db
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
+const db = new PGlite();
+let ok = 0, falhas = 0;
+const passou = (n) => { ok++; console.log("  ✔ " + n); };
+const falhou = (n, e) => { falhas++; console.log("  ✘ " + n + (e ? " → " + e : "")); };
+const espera = (cond, n, det) => (cond ? passou(n) : falhou(n, det));
+
+async function deveFalhar(n, fn, trecho) {
+  try { await fn(); falhou(n, "deveria ter sido bloqueado"); }
+  catch (e) { espera(!trecho || String(e.message).includes(trecho), n, e.message); }
+  finally { await db.exec("reset role"); }
+}
+
+const migracao = (nome) => readFileSync(join(raiz, "supabase/migrations", nome), "utf8");
+
+// ---- Ambiente que imita o Supabase (schema auth, auth.uid(), papel authenticated)
+await db.exec(`
+  create schema auth;
+  create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
+  create function auth.uid() returns uuid language sql stable as $$
+    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  create role authenticated nologin;
+  create role anon nologin;
+`);
+await db.exec(migracao("0001_estrutura.sql"));
+await db.exec(migracao("0002_permissoes.sql"));
+await db.exec(migracao("0003_presenca_treinamentos.sql"));
+await db.exec(migracao("0003_presenca_treinamentos.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0004_rotina_do_time.sql"));
+await db.exec(migracao("0004_rotina_do_time.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0005_prospeccao_reunioes_vendas.sql"));
+await db.exec(migracao("0005_prospeccao_reunioes_vendas.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0006_metas_alertas.sql"));
+await db.exec(migracao("0006_metas_alertas.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0007_gestao_lider.sql"));
+await db.exec(migracao("0007_gestao_lider.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec("set timezone to 'America/Sao_Paulo'");
+await db.exec(`
+  grant usage on schema auth to authenticated;
+  grant execute on function auth.uid() to authenticated;
+`);
+console.log("Migrações aplicadas (a 0003 duas vezes, sem erro).");
+
+const uid = () => crypto.randomUUID();
+async function cadastrar(email, nome) {
+  const id = uid();
+  await db.query("insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)", [id, email, { nome_completo: nome }]);
+  return id;
+}
+async function como(userId, fn) {
+  await db.exec("set role authenticated");
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [userId]);
+  try { return await fn(); } finally { await db.exec("reset role"); }
+}
+const q = async (sql, p) => (await db.query(sql, p)).rows;
+
+console.log("\n1. Cadastro por convite");
+const uGestor = await cadastrar("gestor@empresa.com", "Gestora Geral");
+const [g] = await q("select id, nivel_acesso, funcao from colaboradores where user_id = $1", [uGestor]);
+espera(g?.nivel_acesso === "gestor", "primeiro usuário vira gestor");
+await deveFalhar("e-mail não cadastrado pelo gestor é bloqueado", () => cadastrar("intruso@x.com", "Intruso"), "CADASTRO_NAO_AUTORIZADO");
+
+console.log("\n2. Gestor monta a equipe");
+const ids = await como(uGestor, async () => {
+  const [eA] = await q("insert into equipes (nome) values ('Equipe A') returning id");
+  const [eB] = await q("insert into equipes (nome) values ('Equipe B') returning id");
+  const [sup] = await q("insert into colaboradores (nome_completo, email, funcao, nivel_acesso) values ('Sara Supervisora','sup@empresa.com','supervisor','supervisor') returning id");
+  await q("update equipes set supervisor_id = $1 where id = $2", [sup.id, eA.id]);
+  const [sdr1] = await q("insert into colaboradores (nome_completo, email, funcao, equipe_id) values ('Saulo SDR','sdr1@empresa.com','sdr',$1) returning id", [eA.id]);
+  const [sdr2] = await q("insert into colaboradores (nome_completo, email, funcao, equipe_id) values ('Bia SDR','sdr2@empresa.com','sdr',$1) returning id", [eB.id]);
+  const [clo] = await q("insert into colaboradores (nome_completo, email, funcao, equipe_id) values ('Caio Closer','closer@empresa.com','closer',$1) returning id", [eA.id]);
+  return { eA: eA.id, eB: eB.id, sup: sup.id, sdr1: sdr1.id, sdr2: sdr2.id, clo: clo.id };
+});
+passou("gestor criou 2 equipes e 4 colaboradores");
+await deveFalhar("e-mail duplicado é recusado", () => como(uGestor, () => q("insert into colaboradores (nome_completo, email, funcao) values ('Outro','SDR1@empresa.com','sdr')")), "colaboradores_email_uk");
+await deveFalhar("nome curto é recusado", () => como(uGestor, () => q("insert into colaboradores (nome_completo, funcao) values ('Al','sdr')")), "check");
+
+const uSup = await cadastrar("sup@empresa.com", "Sara");
+const uSdr1 = await cadastrar("SDR1@empresa.com", "Saulo");
+const [link] = await q("select user_id from colaboradores where id = $1", [ids.sdr1]);
+espera(link.user_id === uSdr1, "login do SDR ligado ao cadastro pelo e-mail (sem diferenciar maiúsculas)");
+
+console.log("\n3. Permissões de leitura");
+const vistosSup = await como(uSup, () => q("select nome_completo from colaboradores order by 1"));
+espera(JSON.stringify(vistosSup.map((r) => r.nome_completo)) === JSON.stringify(["Caio Closer", "Sara Supervisora", "Saulo SDR"]), "supervisor vê só a si e à sua equipe", JSON.stringify(vistosSup));
+const vistosSdr = await como(uSdr1, () => q("select nome_completo from colaboradores"));
+espera(vistosSdr.length === 1 && vistosSdr[0].nome_completo === "Saulo SDR", "SDR vê só o próprio cadastro");
+const vistosGestor = await como(uGestor, () => q("select count(*)::int n from colaboradores"));
+espera(vistosGestor[0].n === 5, "gestor vê todos");
+
+console.log("\n4. Permissões de escrita");
+const alterados = await como(uSdr1, () => q("update colaboradores set nivel_acesso = 'gestor' where id = $1 returning id", [ids.sdr1]));
+const [nivel] = await q("select nivel_acesso from colaboradores where id = $1", [ids.sdr1]);
+espera(alterados.length === 0 && nivel.nivel_acesso === "colaborador", "SDR não consegue se promover a gestor");
+await como(uSdr1, () => q("insert into atividades_diarias (colaborador_id, data, prospeccoes, ligacoes, ligacoes_atendidas, contatos_efetivos) values ($1, '2026-11-23', 120, 80, 30, 12)", [ids.sdr1]));
+passou("SDR lança as próprias atividades");
+await deveFalhar("SDR não lança atividade de outra pessoa", () => como(uSdr1, () => q("insert into atividades_diarias (colaborador_id, data, prospeccoes) values ($1, '2026-11-23', 10)", [ids.sdr2])), "row-level security");
+await deveFalhar("SDR não marca a própria presença", () => como(uSdr1, () => q("insert into presencas (colaborador_id, data, status) values ($1, '2026-11-23', 'presente')", [ids.sdr1])), "row-level security");
+await como(uSup, () => q("insert into presencas (colaborador_id, data, status, hora_entrada) values ($1, '2026-11-23', 'atrasado', '09:20')", [ids.sdr1]));
+passou("supervisor marca presença de alguém da equipe");
+await deveFalhar("supervisor não marca presença de outra equipe", () => como(uSup, () => q("insert into presencas (colaborador_id, data, status) values ($1, '2026-11-23', 'presente')", [ids.sdr2])), "row-level security");
+await deveFalhar("supervisor não marca a própria presença", () => como(uSup, () => q("insert into presencas (colaborador_id, data, status) values ($1, '2026-11-23', 'presente')", [ids.sup])), "row-level security");
+await deveFalhar("supervisor não cadastra colaborador", () => como(uSup, () => q("insert into colaboradores (nome_completo, funcao) values ('Novo SDR','sdr')")), "row-level security");
+const [reg] = await q("select registrado_por from presencas where colaborador_id = $1", [ids.sdr1]);
+espera(reg.registrado_por === ids.sup, "presença guarda quem registrou");
+
+console.log("\n5. Validações");
+await deveFalhar("falta justificada exige justificativa", () => como(uGestor, () => q("insert into presencas (colaborador_id, data, status) values ($1, '2026-11-24', 'justificada')", [ids.sdr2])), "check");
+await deveFalhar("saída antes da entrada é recusada", () => como(uGestor, () => q("insert into presencas (colaborador_id, data, status, hora_entrada, hora_saida) values ($1, '2026-11-25', 'presente', '18:00', '09:00')", [ids.sdr2])), "check");
+await deveFalhar("ligações atendidas maior que ligações é recusado", () => como(uGestor, () => q("insert into atividades_diarias (colaborador_id, data, ligacoes, ligacoes_atendidas) values ($1, '2026-11-24', 5, 9)", [ids.sdr2])), "check");
+await deveFalhar("venda sem valor é recusada", () => como(uGestor, () => q("insert into reunioes (lead_nome, sdr_id, closer_id, data_hora, status, resultado) values ('Lead X', $1, $2, '2026-11-24 10:00', 'realizada', 'venda')", [ids.sdr1, ids.clo])), "check");
+await deveFalhar("perda sem motivo é recusada", () => como(uGestor, () => q("insert into reunioes (lead_nome, sdr_id, closer_id, data_hora, status, resultado) values ('Lead X', $1, $2, '2026-11-24 10:00', 'realizada', 'perdida')", [ids.sdr1, ids.clo])), "check");
+await deveFalhar("meta individual sem colaborador é recusada", () => como(uGestor, () => q("insert into metas (escopo, periodo, metrica, valor) values ('individual','diaria','prospeccoes', 100)")), "check");
+
+console.log("\n6. Cálculos (semana de 23 a 29/11/2026)");
+await como(uGestor, async () => {
+  await q("insert into metas (escopo, funcao, periodo, metrica, valor, vigencia_inicio) values ('funcao','sdr','diaria','reunioes_agendadas', 2, '2026-11-01')");
+  await q("insert into metas (escopo, colaborador_id, periodo, metrica, valor, vigencia_inicio) values ('individual',$1,'diaria','reunioes_agendadas', 1, '2026-11-01')", [ids.sdr2]);
+  await q("insert into metas (escopo, funcao, periodo, metrica, valor, vigencia_inicio) values ('funcao','closer','mensal','faturamento', 40000, '2026-11-01')");
+  await q("insert into presencas (colaborador_id, data, status) values ($1,'2026-11-23','ausente')", [ids.sdr2]);
+  await q("insert into atividades_diarias (colaborador_id, data, prospeccoes, ligacoes) values ($1,'2026-11-24', 100, 60)", [ids.sdr1]);
+  const [mp] = await q("select id from motivos_perda where nome = 'Preço'");
+  const r = (lead, st, res, valor, prop, motivo, agendada) =>
+    q("insert into reunioes (lead_nome, sdr_id, closer_id, agendada_em, data_hora, status, resultado, valor, proposta_enviada, motivo_perda_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+      [lead, ids.sdr1, ids.clo, agendada, "2026-11-25 10:00", st, res, valor, prop, motivo]);
+  await r("Lead 1", "realizada", "venda", 8000, true, null, "2026-11-23");
+  await r("Lead 2", "realizada", "perdida", null, true, mp.id, "2026-11-23");
+  await r("Lead 3", "no_show", "pendente", null, false, null, "2026-11-24");
+  await r("Lead 4", "realizada", "venda", 4000, true, null, "2026-11-24");
+  await r("Lead 5", "cancelada", "pendente", null, false, null, "2026-11-20");
+});
+const [res] = await como(uGestor, () => q("select resumo_operacao('2026-11-23','2026-11-29') r"));
+const R = res.r;
+espera(R.prospeccoes === 220 && R.ligacoes === 140, "soma de prospecções e ligações", `${R.prospeccoes}/${R.ligacoes}`);
+espera(R.reunioes_agendadas === 4, "reuniões agendadas pela data do agendamento (a de 20/11 fica fora)", R.reunioes_agendadas);
+espera(R.reunioes_realizadas === 3 && R.no_show === 1 && R.reunioes_canceladas === 1, "realizadas, no-show e canceladas");
+espera(Number(R.taxa_comparecimento) === 75, "comparecimento = 3 realizadas / 4 (realizadas + no-show)", R.taxa_comparecimento);
+espera(R.vendas === 2 && Number(R.faturamento) === 12000 && Number(R.ticket_medio) === 6000, "vendas, faturamento e ticket médio");
+espera(Number(R.taxa_conversao) === 66.7, "conversão = 2 vendas / 3 realizadas", R.taxa_conversao);
+espera(R.propostas === 3 && R.vendas_perdidas === 1, "propostas e vendas perdidas");
+espera(R.atrasados === 1 && R.ausentes === 1, "presença: 1 atraso e 1 falta");
+
+const desemp = await como(uGestor, () => q("select * from desempenho_colaboradores('2026-11-23','2026-11-29')"));
+const d1 = desemp.find((x) => x.colaborador_id === ids.sdr1);
+const d2 = desemp.find((x) => x.colaborador_id === ids.sdr2);
+const dc = desemp.find((x) => x.colaborador_id === ids.clo);
+espera(Number(d1.meta_principal) === 10 && Number(d1.realizado_principal) === 4 && Number(d1.atingimento) === 40 && d1.semaforo === "vermelho",
+  "SDR 1: meta da função 2/dia × 5 dias = 10, fez 4 → 40% vermelho", JSON.stringify({ m: d1.meta_principal, r: d1.realizado_principal, a: d1.atingimento }));
+espera(Number(d2.meta_principal) === 5, "SDR 2: meta individual (1/dia) vence a da função", d2.meta_principal);
+espera(Number(dc.meta_principal) === 9523.81 && dc.semaforo === "verde", "closer: meta mensal proporcional à semana (40.000 × 5/21 dias úteis) → verde", dc.meta_principal);
+
+const supResumo = await como(uSup, () => q("select (resumo_operacao('2026-11-23','2026-11-29') ->> 'ausentes')::int n"));
+espera(supResumo[0].n === 0, "supervisor não soma a falta de quem é de outra equipe");
+const sdrRank = await como(uSdr1, () => q("select colaborador_id from desempenho_colaboradores('2026-11-23','2026-11-29')"));
+espera(sdrRank.length === 1 && sdrRank[0].colaborador_id === ids.sdr1, "SDR só aparece a si mesmo no ranking");
+
+console.log("\n7. Alertas e registros do líder");
+await como(uSup, () => q("insert into registros_lider (colaborador_id, tipo, titulo, prazo) values ($1, 'plano_acao', 'Aumentar agendamentos', '2026-11-20')", [ids.sdr1]));
+const alertas = await como(uGestor, () => q("select tipo from alertas('2026-11-25')"));
+const tipos = new Set(alertas.map((a) => a.tipo));
+espera(tipos.has("plano_vencido") && tipos.has("sem_presenca") && tipos.has("poucas_reunioes"), "alertas: plano vencido, sem presença, poucas reuniões", [...tipos].join(","));
+await deveFalhar("plano de ação exige prazo", () => como(uSup, () => q("insert into registros_lider (colaborador_id, tipo, titulo) values ($1, 'plano_acao', 'Sem prazo')", [ids.sdr1])), "check");
+const vistoSdr = await como(uSdr1, () => q("select count(*)::int n from registros_lider"));
+espera(vistoSdr[0].n === 1, "colaborador vê o próprio plano de ação");
+
+console.log("\n8. Proteções");
+await deveFalhar("não é possível inativar o último gestor", () => como(uGestor, () => q("update colaboradores set ativo = false where id = $1", [g.id])), "ULTIMO_GESTOR");
+const aud = await q("select count(*)::int n from auditoria");
+espera(aud[0].n > 10, "auditoria registra as alterações", aud[0].n);
+const sdrAud = await como(uSdr1, () => q("select count(*)::int n from auditoria"));
+espera(sdrAud[0].n === 0, "só o gestor lê a auditoria");
+
+console.log("\n9. Etapa 2 — presença");
+await como(uGestor, () => q("update configuracoes set hora_entrada = '08:00', tolerancia_minutos = 10"));
+await como(uGestor, () => q("insert into presencas (colaborador_id, data, status, hora_entrada) values ($1, '2026-11-26', 'presente', '08:25')", [ids.clo]));
+const [atr] = await q("select status from presencas where colaborador_id = $1 and data = '2026-11-26'", [ids.clo]);
+espera(atr.status === "atrasado", "entrada 08:25 com expediente 08:00 + 10 min vira atraso automaticamente", atr.status);
+await como(uGestor, () => q("insert into presencas (colaborador_id, data, status, hora_entrada) values ($1, '2026-11-26', 'presente', '08:09')", [ids.sdr1]));
+const [pon] = await q("select status from presencas where colaborador_id = $1 and data = '2026-11-26'", [ids.sdr1]);
+espera(pon.status === "presente", "entrada 08:09 dentro da tolerância continua presente", pon.status);
+await como(uGestor, () => q("insert into presencas (colaborador_id, data, status) values ($1, '2026-11-26', 'presente') on conflict (colaborador_id, data) do update set status = excluded.status, hora_entrada = null", [ids.clo]));
+const [up] = await q("select status from presencas where colaborador_id = $1 and data = '2026-11-26'", [ids.clo]);
+espera(up.status === "presente", "chamada pode ser corrigida (upsert no mesmo dia)", up.status);
+const cfgSup = await como(uSup, () => q("update configuracoes set tolerancia_minutos = 60 returning id"));
+espera(cfgSup.length === 0, "só o gestor muda o horário de expediente");
+const cfgLinhas = await q("select count(*)::int n from configuracoes");
+espera(cfgLinhas[0].n === 1, "rodar a migração duas vezes não duplica as configurações");
+
+console.log("\n10. Etapa 2 — treinamentos");
+const [tr] = await como(uSup, () => q("insert into treinamentos (nome, tema, inicio, status) values ('Contorno de objeções', 'Objeções', '2026-11-24 22:30-03', 'realizado') returning id"));
+passou("supervisor cria treinamento");
+await como(uSup, () => q("insert into treinamento_participantes (treinamento_id, colaborador_id) values ($1, $2), ($1, $3)", [tr.id, ids.sdr1, ids.clo]));
+passou("supervisor convoca pessoas da própria equipe");
+await deveFalhar("supervisor não convoca pessoa de outra equipe", () => como(uSup, () => q("insert into treinamento_participantes (treinamento_id, colaborador_id) values ($1, $2)", [tr.id, ids.sdr2])), "row-level security");
+await deveFalhar("SDR não cria treinamento", () => como(uSdr1, () => q("insert into treinamentos (nome, inicio) values ('Treino próprio', now())")), "row-level security");
+await deveFalhar("nota só para quem participou", () => como(uSup, () => q("update treinamento_participantes set presenca = 'ausente', nota = 8 where treinamento_id = $1 and colaborador_id = $2", [tr.id, ids.sdr1])), "tp_avaliacao_so_presente");
+await como(uSup, () => q("update treinamento_participantes set presenca = 'presente', nota = 9, aproveitamento = 'excelente' where treinamento_id = $1 and colaborador_id = $2", [tr.id, ids.sdr1]));
+await como(uSup, () => q("update treinamento_participantes set presenca = 'ausente' where treinamento_id = $1 and colaborador_id = $2", [tr.id, ids.clo]));
+const [dia] = await q("select (inicio::date)::text d from treinamentos where id = $1", [tr.id]);
+espera(dia.d === "2026-11-24", "treinamento às 22:30 fica no dia certo (fuso de Brasília)", dia.d);
+const [part] = await como(uGestor, () => q("select resumo_operacao('2026-11-23','2026-11-29') ->> 'participacao_treinamentos' p"));
+espera(Number(part.p) === 50, "participação em treinamentos = 1 presente de 2 convocados", part.p);
+const meusTreinos = await como(uSdr1, () => q("select colaborador_id from treinamento_participantes"));
+espera(meusTreinos.length === 1 && meusTreinos[0].colaborador_id === ids.sdr1, "SDR vê só a própria participação");
+
+console.log("\n11. Rotina do time");
+const rotina = await como(uSdr1, () => q("select dia_semana, to_char(hora, 'HH24:MI') hora, titulo, destaque from rituais order by dia_semana"));
+espera(rotina.length === 5 && rotina[1].titulo === "Treinamento" && rotina[1].hora === "09:00" && rotina[1].destaque, "rotina inicial com 5 encontros, visível para o SDR (sem duplicar ao rodar 2 vezes)", JSON.stringify(rotina));
+const [terca] = await q("select id from rituais where dia_semana = 2");
+await como(uSup, () => q("insert into ritual_presencas (ritual_id, data, colaborador_id, status) values ($1, '2026-11-24', $2, 'presente')", [terca.id, ids.sdr1]));
+passou("supervisor faz a chamada do encontro para alguém da equipe");
+await deveFalhar("chamada em data que não é o dia do encontro é recusada", () => como(uSup, () => q("insert into ritual_presencas (ritual_id, data, colaborador_id, status) values ($1, '2026-11-25', $2, 'presente')", [terca.id, ids.clo])), "DIA_ERRADO");
+await deveFalhar("supervisor não faz chamada de outra equipe", () => como(uSup, () => q("insert into ritual_presencas (ritual_id, data, colaborador_id, status) values ($1, '2026-11-24', $2, 'presente')", [terca.id, ids.sdr2])), "row-level security");
+await deveFalhar("SDR não muda a rotina", () => como(uSdr1, async () => { const r = await q("update rituais set hora = '07:00' returning id"); if (!r.length) throw new Error("row-level security (0 linhas)"); }), "row-level security");
+const [quem] = await q("select registrado_por from ritual_presencas where colaborador_id = $1", [ids.sdr1]);
+espera(quem.registrado_por === ids.sup, "chamada guarda quem registrou");
+
+console.log("\n12. Etapa 3 — SDR, reuniões e vendas (semana de 23 a 29/11)");
+const [sdrPainel] = await como(uGestor, () => q("select * from desempenho_sdr('2026-11-23','2026-11-29') where colaborador_id = $1", [ids.sdr1]));
+espera(Number(sdrPainel.prospeccoes) === 220 && Number(sdrPainel.ligacoes) === 140, "SDR: prospecções e ligações somadas", `${sdrPainel.prospeccoes}/${sdrPainel.ligacoes}`);
+espera(Number(sdrPainel.reunioes_agendadas) === 4 && Number(sdrPainel.reunioes_realizadas) === 3 && Number(sdrPainel.no_show) === 1 && Number(sdrPainel.reunioes_perdidas) === 2,
+  "SDR: 4 agendadas, 3 realizadas, 1 no-show, 2 perdidas (no-show + cancelada)", JSON.stringify(sdrPainel));
+espera(Number(sdrPainel.taxa_conexao) === 21.4 && Number(sdrPainel.taxa_conversao) === 33.3 && Number(sdrPainel.taxa_comparecimento) === 75,
+  "SDR: conexão 30/140 = 21,4%, conversão 4/12 contatos = 33,3%, comparecimento 75%", `${sdrPainel.taxa_conexao}/${sdrPainel.taxa_conversao}/${sdrPainel.taxa_comparecimento}`);
+espera(Number(sdrPainel.atingimento) === 40 && sdrPainel.semaforo === "vermelho", "SDR: 4 de 10 agendadas = 40% vermelho");
+
+const [lead3] = await q("select id from reunioes where lead_nome = 'Lead 3'");
+await como(uSdr1, () => q("insert into reunioes (lead_nome, sdr_id, closer_id, agendada_em, data_hora, reuniao_origem_id) values ('Lead 3', $1, $2, '2026-11-24', '2026-11-27 15:00', $3)", [ids.sdr1, ids.clo, lead3.id]));
+const [sdrDepois] = await como(uGestor, () => q("select reunioes_agendadas from desempenho_sdr('2026-11-23','2026-11-29') where colaborador_id = $1", [ids.sdr1]));
+const [resDepois] = await como(uGestor, () => q("select (resumo_operacao('2026-11-23','2026-11-29') ->> 'reunioes_agendadas')::int n"));
+espera(Number(sdrDepois.reunioes_agendadas) === 4 && resDepois.n === 4, "reunião remarcada não conta como novo agendamento", `${sdrDepois.reunioes_agendadas}/${resDepois.n}`);
+passou("SDR cria a própria reunião (remarcação)");
+await deveFalhar("SDR não cria reunião em nome de outro SDR", () => como(uSdr1, () => q("insert into reunioes (lead_nome, sdr_id, data_hora) values ('Lead Y', $1, now())", [ids.sdr2])), "row-level security");
+
+const [vend] = await como(uGestor, () => q("select * from desempenho_vendas('2026-11-23','2026-11-29') where colaborador_id = $1", [ids.clo]));
+espera(Number(vend.reunioes_recebidas) === 5 && Number(vend.reunioes_realizadas) === 3 && Number(vend.propostas) === 3,
+  "closer: 5 recebidas (sem canceladas), 3 realizadas, 3 propostas", JSON.stringify({ r: vend.reunioes_recebidas, re: vend.reunioes_realizadas, p: vend.propostas }));
+espera(Number(vend.vendas) === 2 && Number(vend.vendas_perdidas) === 1 && Number(vend.faturamento) === 12000 && Number(vend.ticket_medio) === 6000,
+  "closer: 2 vendas, 1 perdida, R$ 12.000, ticket R$ 6.000");
+espera(Number(vend.taxa_conversao) === 66.7 && Number(vend.atingimento) === 126 && vend.semaforo === "verde", "closer: conversão 66,7% e 126% da meta (verde)", `${vend.taxa_conversao}/${vend.atingimento}`);
+const motivos = await como(uGestor, () => q("select * from motivos_perda_resumo('2026-11-23','2026-11-29')"));
+espera(motivos.length === 1 && motivos[0].motivo === "Preço" && Number(motivos[0].quantidade) === 1, "motivos de perda: 1 por preço", JSON.stringify(motivos));
+const dir = await como(uSdr1, () => q("select * from diretorio_time()"));
+espera(dir.length === 5 && dir.some((d) => d.nome === "Caio Closer") && Object.keys(dir[0]).join() === "id,nome,funcao", "SDR vê o diretório do time (só nome e função) para escolher o vendedor", JSON.stringify(dir.map((d) => d.nome)));
+const dirAnon = await como("", () => q("select count(*)::int n from diretorio_time()"));
+espera(dirAnon[0].n === 0, "sem login o diretório vem vazio");
+const sdrDoSup = await como(uSup, () => q("select nome from desempenho_sdr('2026-11-23','2026-11-29')"));
+espera(sdrDoSup.length === 1 && sdrDoSup[0].nome === "Saulo SDR", "supervisor vê só os SDRs da equipe no ranking", JSON.stringify(sdrDoSup));
+
+console.log("\n13. Etapa 4 — metas e alertas");
+const ating = await como(uGestor, () => q("select nome, metrica, realizado, meta, atingimento, semaforo from atingimento_metas('2026-11-23','2026-11-29') order by nome"));
+const aS1 = ating.find((a) => a.nome === "Saulo SDR" && a.metrica === "reunioes_agendadas");
+const aS2 = ating.find((a) => a.nome === "Bia SDR" && a.metrica === "reunioes_agendadas");
+const aC = ating.find((a) => a.nome === "Caio Closer" && a.metrica === "faturamento");
+espera(ating.length === 3, "atingimento: só as métricas que têm meta (3)", JSON.stringify(ating));
+espera(aS1 && Number(aS1.atingimento) === 40 && aS1.semaforo === "vermelho", "atingimento SDR 1: 4 de 10 = 40% vermelho");
+espera(aS2 && Number(aS2.meta) === 5 && aS2.semaforo === "vermelho", "atingimento SDR 2: meta individual de 5 na semana");
+espera(aC && Number(aC.atingimento) === 126 && aC.semaforo === "verde", "atingimento closer: 126% verde");
+await deveFalhar("supervisor não cria meta", () => como(uSup, () => q("insert into metas (escopo, funcao, periodo, metrica, valor) values ('funcao','sdr','diaria','prospeccoes', 100)")), "row-level security");
+const metaSdr = await como(uSdr1, () => q("select count(*)::int n from metas"));
+espera(metaSdr[0].n === 2, "SDR vê as metas da função e as gerais, não a individual de outra pessoa", metaSdr[0].n);
+
+const [seg] = await q("select id from rituais where dia_semana = 1");
+const [qua] = await q("select id from rituais where dia_semana = 3");
+await como(uSup, () => q("insert into ritual_presencas (ritual_id, data, colaborador_id, status) values ($1, '2026-11-23', $3, 'ausente'), ($2, '2026-11-25', $3, 'ausente')", [seg.id, qua.id, ids.sdr1]));
+const al27 = new Set((await como(uGestor, () => q("select tipo from alertas('2026-11-27')"))).map((a) => a.tipo));
+espera(al27.has("sem_prospeccao"), "alerta: SDR presente ontem e sem prospecção lançada", [...al27].join(","));
+espera(al27.has("faltas_rotina"), "alerta: 2 faltas na rotina (daily) em 14 dias");
+const al28 = new Set((await como(uGestor, () => q("select tipo from alertas('2026-11-28')"))).map((a) => a.tipo));
+espera(al28.has("reuniao_sem_status"), "alerta: reunião que já passou sem status atualizado", [...al28].join(","));
+const alSdr = await como(uSdr1, () => q("select distinct colaborador_id from alertas('2026-11-27') where colaborador_id is not null"));
+espera(alSdr.every((a) => a.colaborador_id === ids.sdr1), "SDR só vê alertas sobre si mesmo");
+
+console.log("\n14. Etapa 5 — gestão do líder");
+const [plano] = await q("select id from registros_lider where titulo = 'Aumentar agendamentos'");
+const [resAntes] = await como(uGestor, () => q("select resumo_lideranca('2026-11-27') r"));
+espera(resAntes.r.vencidos === 1 && resAntes.r.abertos === 1, "resumo do líder: 1 plano aberto e vencido", JSON.stringify(resAntes.r));
+await como(uSup, () => q("insert into registros_lider_historico (registro_id, nota) values ($1, 'Conversei hoje, combinamos 3 agendamentos por dia')", [plano.id]));
+await como(uSup, () => q("insert into registros_lider_historico (registro_id, nota, status_novo) values ($1, 'Bateu a meta da semana', 'concluido')", [plano.id]));
+const [plDepois] = await q("select status, concluido_em is not null c from registros_lider where id = $1", [plano.id]);
+espera(plDepois.status === "concluido" && plDepois.c, "acompanhamento com status conclui o plano e grava a data", JSON.stringify(plDepois));
+const [hist] = await q("select count(*)::int n, bool_and(criado_por = $2) quem from registros_lider_historico where registro_id = $1", [plano.id, ids.sup]);
+espera(hist.n === 2 && hist.quem, "linha do tempo guarda as 2 notas e quem escreveu");
+await deveFalhar("SDR não escreve no próprio acompanhamento", () => como(uSdr1, () => q("insert into registros_lider_historico (registro_id, nota) values ($1, 'Eu mesmo')", [plano.id])), "row-level security");
+const histSdr = await como(uSdr1, () => q("select count(*)::int n from registros_lider_historico"));
+espera(histSdr[0].n === 2, "SDR lê a linha do tempo do próprio plano (visível)");
+await como(uSup, () => q("insert into registros_lider (colaborador_id, tipo, titulo, visivel_colaborador) values ($1, 'advertencia', 'Atrasos recorrentes', false)", [ids.sdr1]));
+const advSdr = await como(uSdr1, () => q("select count(*)::int n from registros_lider where tipo = 'advertencia'"));
+espera(advSdr[0].n === 0, "registro marcado como não visível fica oculto para o colaborador");
+await deveFalhar("supervisor não apaga histórico", async () => { const r = await como(uSup, () => q("delete from registros_lider_historico where registro_id = $1 returning id", [plano.id])); if (!r.length) throw new Error("row-level security (0 linhas)"); }, "row-level security");
+
+console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
+process.exit(falhas ? 1 : 0);

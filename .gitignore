@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+.env
+.env.local
+.env.*.local
+*.tsbuildinfo
+next-env.d.ts
+tests/saida/
+.vercel/
+.claude/
+# Painel antigo (página avulsa), não faz parte do sistema
+gestao-comercial.html

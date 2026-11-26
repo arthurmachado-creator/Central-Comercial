@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; color-scheme: dark; }
+  body { @apply bg-slate-100 text-slate-900 antialiased; font-variant-numeric: tabular-nums; }
+  h1, h2 { text-wrap: balance; }
+  :focus-visible { @apply outline-none ring-2 ring-marca-500 ring-offset-1; }
+}
+
+@layer components {
+  .cartao { @apply rounded-xl border border-slate-200 bg-white; }
+  .rotulo { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500; }
+  .campo { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-marca-500; }
+  .botao { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
+  .botao-primario { @apply botao bg-marca-600 text-tinta hover:bg-marca-700; }
+  .botao-secundario { @apply botao border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
+  .botao-perigo { @apply botao border border-red-300 bg-white text-red-700 hover:bg-red-50; }
+  .tabela { @apply w-full text-sm; }
+  .tabela th { @apply whitespace-nowrap border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
+  .tabela td { @apply whitespace-nowrap border-b border-slate-100 px-4 py-3; }
+  .tabela tr:last-child td { @apply border-b-0; }
+  .selo { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .selo-verde { @apply selo bg-emerald-50 text-emerald-700; }
+  .selo-amarelo { @apply selo bg-amber-50 text-amber-700; }
+  .selo-vermelho { @apply selo bg-red-50 text-red-700; }
+  .selo-cinza { @apply selo bg-slate-100 text-slate-600; }
+  .selo-azul { @apply selo bg-marca-50 text-marca-700; }
+}
