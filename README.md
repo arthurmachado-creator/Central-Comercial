@@ -24,38 +24,4 @@ Central de comando da operação comercial: presença, rotina do time, treinamen
 | Treinamentos | Calendário, convocação, presença, nota e quem precisa de desenvolvimento |
 | Colaboradores, Equipes, Cadastros | Cadastros, níveis de acesso, clientes e motivos de perda |
 
-## Instalar do zero
 
-1. **Banco:**
-   - Crie um projeto em https://supabase.com.
-   - Em **SQL Editor**, rode `supabase/instalar_tudo.sql` (tudo de uma vez).
-   - Em **Authentication > Sign In / Providers > Email**, desligue "Confirm email".
-2. **Variáveis:** copie `.env.example` para `.env.local` e preencha a URL e a chave *publishable* (Project Settings > API).
-3. **Rodar no computador:**
-   ```powershell
-   npm.cmd install
-   npm.cmd run rapido
-   ```
-   Abra http://localhost:3000 e clique em **Criar minha senha**. O primeiro cadastro vira gestor.
-
-> No Windows use `npm.cmd`: o PowerShell bloqueia o `npm` comum por política de scripts.
-
-## Atualizar um banco que já existe
-
-Rode no SQL Editor só os arquivos novos de `supabase/migrations`, em ordem. Todos a partir do 0003 podem ser rodados mais de uma vez sem erro.
-
-## Testes
-
-```powershell
-npm.cmd run test:db
-npm.cmd run test:exportar
-npm.cmd run typecheck
-```
-
-- `test:db`: roda todas as migrações num Postgres local (PGlite) e confere 93 regras: cadastro por convite, permissões dos 3 níveis, validações, cálculos, metas, alertas, rotina, gestão do líder e auditoria.
-- `test:exportar`: gera um Excel e um PDF de exemplo em `tests/saida`.
-- `typecheck`: confere os tipos de todo o código.
-
-## Publicar
-
-Veja [docs/PRODUCAO.md](docs/PRODUCAO.md). Hospedagem recomendada: Vercel, com as duas variáveis do `.env.local`.
