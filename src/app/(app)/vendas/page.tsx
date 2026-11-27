@@ -125,8 +125,11 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
     const resto = ord.slice(max).reduce((a, [, v]) => a + v, 0);
     return resto > 0 ? [...topo, { rotulo: "Outros", valor: resto, cor: C.cinza }] : topo;
   };
-  const pizza1 = !op
-    ? { titulo: "Faturamento por operação", sub: "Para quem foi vendido no período.", itens: agrupar(somarPor((r) => r.operacao || "Sem operação")) }
+  // Visão geral: tudo junto, sem dividir. A divisão só aparece ao filtrar vendedor e/ou operação.
+  const pizza1 = !op && !pessoa
+    ? null
+    : !op
+    ? { titulo: "Faturamento por operação", sub: `Quanto ${todosRpc.find((l) => l.colaborador_id === pessoa)?.nome.split(" ")[0] ?? "o vendedor"} faturou em cada operação no período.`, itens: agrupar(somarPor((r) => r.operacao || "Sem operação")) }
     : pessoa
       ? { titulo: "Faturamento por cliente", sub: `Clientes da operação ${op} no período.`, itens: agrupar(somarPor((r) => r.empresa || r.lead_nome || "Sem nome")) }
       : { titulo: "Faturamento por vendedor", sub: `Quanto cada vendedor vendeu na operação ${op}.`, itens: agrupar(linhas.map((l) => [l.nome, Number(l.faturamento)] as [string, number])) };
@@ -181,14 +184,16 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
         editavel={perfil.nivel_acesso === "gestor" && !op}
         alvo={pessoa ? { tipo: "individual", colaboradorId: pessoa, metrica: "faturamento" } : { tipo: "time", chave: "vendas_faturamento" }}
       />
-      <div className="mb-6 grid gap-4 lg:grid-cols-2">
-        <Pizza
-          titulo={pizza1.titulo}
-          subtitulo={pizza1.sub}
-          moeda
-          rotuloTotal="faturado"
-          itens={pizza1.itens}
-        />
+      <div className={`mb-6 grid gap-4 ${pizza1 ? "lg:grid-cols-2" : ""}`}>
+        {pizza1 && (
+          <Pizza
+            titulo={pizza1.titulo}
+            subtitulo={pizza1.sub}
+            moeda
+            rotuloTotal="faturado"
+            itens={pizza1.itens}
+          />
+        )}
         <Pizza
           titulo="Como terminaram as reuniões"
           subtitulo="Reuniões com data no período, pelo resultado."
@@ -282,7 +287,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
         )}
       </section>
 
-      <section className="cartao mb-6 overflow-hidden">
+      {(pessoa || op) && <section className="cartao mb-6 overflow-hidden">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3">
           <h2 className="font-display text-xl uppercase tracking-wide">Vendas fechadas</h2>
           <span className="text-xs text-slate-500">{num(vendasPeriodo.length)} no período · {moeda(vendasPeriodo.reduce((a, r) => a + Number(r.valor ?? 0), 0))}</span>
@@ -307,7 +312,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
             </table>
           </div>
         )}
-      </section>
+      </section>}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="cartao p-5">
