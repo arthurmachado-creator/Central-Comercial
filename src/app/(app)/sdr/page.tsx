@@ -5,6 +5,8 @@ import { Aviso } from "@/components/aviso";
 import { FiltroPeriodo, corSemaforo } from "@/components/filtro-periodo";
 import { ehDataISO, ehUUID, hojeISO, intervalo, num, pct, somarDias, timestampBR, dataDoTimestamp, parseISO, type Periodo } from "@/lib/formato";
 import { MetaBarra } from "@/components/meta-barra";
+import { MetasSdr } from "@/components/metas-sdr";
+import { lerMetasSdr } from "@/lib/metas-sdr";
 import { Pizza, ColunasPorDia, CORES_PIZZA as C } from "@/components/graficos";
 import { metaDoPeriodo } from "@/lib/metas-painel";
 
@@ -90,6 +92,8 @@ export default async function SdrPage({ searchParams }: { searchParams: Promise<
   const metaPeriodo = pessoa ? (metaIndPeriodo != null ? Number(metaIndPeriodo) : null) : metaDoPeriodo(metaMensal, inicio, fim);
   const esperado = fimCalc === fim ? null : pessoa ? (metaIndAteHoje != null ? Number(metaIndAteHoje) : null) : metaDoPeriodo(metaMensal, inicio, fimCalc);
   const nomePessoa = pessoa ? todos.find((l) => l.colaborador_id === pessoa)?.nome ?? "" : "";
+  // Semana e dia das metas curtas: os atuais; filtrando por dia ou semana, o dia escolhido
+  const metasSdr = pessoa ? await lerMetasSdr(supabase, pessoa, periodo === "mes" ? hoje : data) : null;
   const soma = (k: keyof Linha) => linhas.reduce((a, l) => a + Number(l[k] ?? 0), 0);
   const t = {
     prosp: soma("prospeccoes"), lig: soma("ligacoes"), lat: soma("ligacoes_atendidas"), cont: soma("contatos_efetivos"),
@@ -116,6 +120,8 @@ export default async function SdrPage({ searchParams }: { searchParams: Promise<
         editavel={perfil.nivel_acesso === "gestor"}
         alvo={pessoa ? { tipo: "individual", colaboradorId: pessoa, metrica: "reunioes_realizadas" } : { tipo: "time", chave: "sdr_reunioes_feitas" }}
       />
+      {/* Metas semanal e diária: só na visão individual do SDR */}
+      {metasSdr && pessoa && <MetasSdr key={pessoa + metasSdr.dia.data} colaboradorId={pessoa} nome={nomePessoa.split(" ")[0]} dados={metasSdr} editavel={lider} />}
       <div className="mb-6 grid gap-4 lg:grid-cols-2">
         <Pizza titulo="Prospecção por canal" subtitulo="Quanto de cada canal foi usado para abordar os leads." itens={canais} rotuloTotal="abordagens" />
         <Pizza

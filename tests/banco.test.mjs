@@ -56,6 +56,8 @@ await db.exec(migracao("0013_sugestao_semana.sql"));
 await db.exec(migracao("0013_sugestao_semana.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0014_meta_semanal.sql"));
 await db.exec(migracao("0014_meta_semanal.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0015_metas_sdr.sql"));
+await db.exec(migracao("0015_metas_sdr.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -430,6 +432,20 @@ await como(uGestor, () => q("delete from reunioes where closer_id = $1", [cTeste
 const apagado = await como(uGestor, () => q("delete from colaboradores where id = $1 returning id", [cTeste.id]));
 const [sobra] = await q("select (select count(*)::int from reunioes where lead_nome = 'V1') v1, (select sdr_id from reunioes where lead_nome = 'V2') sdr_v2, (select count(*)::int from metas_semanais where colaborador_id = $1) ms", [cTeste.id]);
 espera(apagado.length === 1 && sobra.v1 === 0 && sobra.sdr_v2 === null && sobra.ms === 0, "usuário de teste sai com as vendas dele; venda de outro vendedor fica, sem o SDR", JSON.stringify(sobra));
+
+console.log("\n23. Metas semanal e diária do SDR");
+await como(uSup, () => q("insert into metas_sdr (colaborador_id, periodo, inicio, valor) values ($1, 'semanal', '2026-11-23', 10), ($1, 'diaria', '2026-11-26', 2)", [ids.sdr1]));
+const msdr = await q("select periodo, valor, definido_por from metas_sdr where colaborador_id = $1 order by periodo", [ids.sdr1]);
+espera(msdr.length === 2 && msdr.every((x) => x.definido_por === ids.sup), "supervisor define meta semanal e diária do SDR da equipe", JSON.stringify(msdr));
+await como(uGestor, () => q("insert into metas_sdr (colaborador_id, periodo, inicio, valor) values ($1, 'diaria', '2026-11-26', 3) on conflict (colaborador_id, periodo, inicio) do update set valor = excluded.valor", [ids.sdr1]));
+const [md] = await q("select valor from metas_sdr where colaborador_id = $1 and periodo = 'diaria' and inicio = '2026-11-26'", [ids.sdr1]);
+espera(md.valor === 3, "gestor redefine a meta do dia (uma por dia)");
+await deveFalhar("meta semanal do SDR precisa começar na segunda", () => como(uGestor, () => q("insert into metas_sdr (colaborador_id, periodo, inicio, valor) values ($1, 'semanal', '2026-11-25', 5)", [ids.sdr1])), "check");
+await deveFalhar("meta diária zero é recusada", () => como(uGestor, () => q("insert into metas_sdr (colaborador_id, periodo, inicio, valor) values ($1, 'diaria', '2026-11-27', 0)", [ids.sdr1])), "check");
+await deveFalhar("supervisor não define meta de SDR de outra equipe", () => como(uSup, () => q("insert into metas_sdr (colaborador_id, periodo, inicio, valor) values ($1, 'diaria', '2026-11-26', 1)", [ids.sdr2])), "row-level security");
+await como(uGestor, () => q("insert into metas_sdr (colaborador_id, periodo, inicio, valor) values ($1, 'diaria', '2026-11-26', 4)", [ids.sdr2]));
+const msdrProprio = await como(uSdr1, () => q("select count(*)::int n from metas_sdr"));
+espera(msdrProprio[0].n === 2, "o SDR vê só as próprias metas (não as do outro SDR)", JSON.stringify(msdrProprio));
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

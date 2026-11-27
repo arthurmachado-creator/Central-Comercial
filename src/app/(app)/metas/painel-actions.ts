@@ -99,3 +99,22 @@ export async function salvarMetaSemanal(colaboradorId: string, segunda: string, 
   revalidatePath(`/equipe/${colaboradorId}`);
   return { ok: "Meta semanal salva." };
 }
+
+/** Meta semanal (segunda) ou diária (o dia) de reuniões feitas do SDR, alinhada individualmente pelo líder */
+export async function salvarMetaSdr(colaboradorId: string, periodo: "semanal" | "diaria", inicio: string, valorTexto: string): Promise<EstadoMetaPainel> {
+  const { supabase, perfil } = await exigirPerfil();
+  if (!ehLider(perfil)) return { erro: "Só gestor e supervisor definem as metas do SDR." };
+  if (!ehUUID(colaboradorId)) return { erro: "Colaborador inválido." };
+  if (periodo !== "semanal" && periodo !== "diaria") return { erro: "Período inválido." };
+  if (!ehDataISO(inicio) || (periodo === "semanal" && parseISO(inicio).getDay() !== 1)) return { erro: "Data inválida." };
+  const valor = Number(String(valorTexto).trim().replace(/\./g, "").replace(",", "."));
+  if (!Number.isInteger(valor) || valor <= 0 || valor > 10000) return { erro: "Informe um número inteiro de reuniões, maior que zero." };
+  const { data, error } = await supabase
+    .from("metas_sdr")
+    .upsert({ colaborador_id: colaboradorId, periodo, inicio, valor }, { onConflict: "colaborador_id,periodo,inicio" })
+    .select("inicio");
+  if (error) return { erro: mensagemErro(error) };
+  if (!data?.length) return { erro: "Você não pode definir a meta desta pessoa." };
+  revalidar();
+  return { ok: "Meta salva." };
+}
