@@ -19,6 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     itens.push({ href: "/lideranca", rotulo: "Meu desenvolvimento", icone: "lideranca" });
     itens.push({ href: "/presenca/relatorio", rotulo: "Minha presença", icone: "presenca" });
     itens.push({ href: "/treinamentos", rotulo: "Treinamentos", icone: "treinamento" });
+    itens.push({ href: "/kanban", rotulo: "Kanban", icone: "kanban" });
     itens.push({ href: `/equipe/${perfil.id}`, rotulo: "Meu cadastro", icone: "equipe" });
   } else {
     itens.push({ href: "/semanal", rotulo: "Gestão Semanal", icone: "semanal" });
@@ -29,6 +30,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     itens.push({ href: "/relatorios", rotulo: "Relatórios", icone: "relatorios" });
     itens.push({ href: "/presenca", rotulo: "Presença", icone: "presenca" });
     itens.push({ href: "/treinamentos", rotulo: "Treinamentos", icone: "treinamento" });
+    itens.push({ href: "/kanban", rotulo: "Kanban", icone: "kanban" });
+    // Admin sempre por último
     itens.push({ href: "/equipe", rotulo: "Admin", icone: "equipe" });
   }
 

@@ -22,6 +22,7 @@ const ICONES: Record<string, React.ReactNode> = {
   lideranca: <path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-3.3 0-10 1.7-10 5v3h12.5a6.5 6.5 0 0 1 2.7-7.3A17 17 0 0 0 12 14Zm7.7 1.3-1.4-1.4-2.8 2.8-1.1-1.1-1.4 1.4 2.5 2.5 4.2-4.2Z" />,
   semanal: <path d="M19 3h-1V1h-2v2H8V1H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm0 16H5V8h14v11ZM7 10h2v2H7v-2Zm4 0h2v2h-2v-2Zm4 0h2v2h-2v-2Zm-8 4h2v2H7v-2Zm4 0h2v2h-2v-2Z" />,
   relatorios: <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 7V3.5L18.5 9H13Zm-5 9v-5h2v5H8Zm3 0v-8h2v8h-2Zm3 0v-3h2v3h-2Z" />,
+  kanban: <path d="M3 3h5v18H3V3Zm6.5 0h5v12h-5V3ZM16 3h5v8h-5V3Z" />,
   cadastros: <path d="M3 5h2v2H3V5Zm4 0h14v2H7V5ZM3 11h2v2H3v-2Zm4 0h14v2H7v-2Zm-4 6h2v2H3v-2Zm4 0h14v2H7v-2Z" />,
 };
 

@@ -58,6 +58,8 @@ await db.exec(migracao("0014_meta_semanal.sql"));
 await db.exec(migracao("0014_meta_semanal.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0015_metas_sdr.sql"));
 await db.exec(migracao("0015_metas_sdr.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0016_kanban.sql"));
+await db.exec(migracao("0016_kanban.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -446,6 +448,23 @@ await deveFalhar("supervisor não define meta de SDR de outra equipe", () => com
 await como(uGestor, () => q("insert into metas_sdr (colaborador_id, periodo, inicio, valor) values ($1, 'diaria', '2026-11-26', 4)", [ids.sdr2]));
 const msdrProprio = await como(uSdr1, () => q("select count(*)::int n from metas_sdr"));
 espera(msdrProprio[0].n === 2, "o SDR vê só as próprias metas (não as do outro SDR)", JSON.stringify(msdrProprio));
+
+console.log("\n24. Kanban do dia");
+const [kSdr] = await como(uSup, () => q("insert into kanban_cartoes (data, titulo, responsavel_id) values ('2026-11-27', '120 prospecções no cliente Alfa', $1) returning id, criado_por, status", [ids.sdr1]));
+espera(kSdr.status === "a_cumprir" && kSdr.criado_por === ids.sup, "supervisor cria meta do dia para o SDR da equipe (começa em A cumprir)", JSON.stringify(kSdr));
+const [kTime] = await como(uGestor, () => q("insert into kanban_cartoes (data, titulo) values ('2026-11-27', 'Daily às 9h com todos') returning id"));
+await deveFalhar("SDR não cria cartão", () => como(uSdr1, () => q("insert into kanban_cartoes (data, titulo) values ('2026-11-27', 'Minha meta')")), "row-level security");
+await deveFalhar("supervisor não cria cartão para quem não lidera", () => como(uSup, () => q("insert into kanban_cartoes (data, titulo, responsavel_id) values ('2026-11-27', 'X', $1)", [ids.sdr2])), "row-level security");
+const kMove = await como(uSdr1, () => q("update kanban_cartoes set status = 'cumprido' where id = $1 returning concluido_em", [kSdr.id]));
+espera(kMove.length === 1 && kMove[0].concluido_em, "SDR move o próprio cartão para Cumprido (marca quando)");
+await deveFalhar("SDR não muda o texto do cartão", () => como(uSdr1, () => q("update kanban_cartoes set titulo = 'Outra coisa' where id = $1", [kSdr.id])), "só pode mover");
+const kTimeMove = await como(uSdr1, () => q("update kanban_cartoes set status = 'cumprido' where id = $1 returning id", [kTime.id]));
+espera(kTimeMove.length === 0, "SDR não move cartão do time todo (só o líder)");
+await como(uGestor, () => q("insert into kanban_cartoes (data, titulo, responsavel_id) values ('2026-11-27', 'Meta da Bia', $1)", [ids.sdr2]));
+const kVe = await como(uSdr1, () => q("select titulo from kanban_cartoes where data = '2026-11-27' order by titulo"));
+espera(kVe.length === 2 && !kVe.some((x) => x.titulo === "Meta da Bia"), "SDR vê o cartão dele e o do time, não o do colega", JSON.stringify(kVe));
+const kVolta = await como(uGestor, () => q("update kanban_cartoes set status = 'a_cumprir' where id = $1 returning concluido_em", [kSdr.id]));
+espera(kVolta[0].concluido_em === null, "voltar para A cumprir limpa a data de conclusão");
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);
