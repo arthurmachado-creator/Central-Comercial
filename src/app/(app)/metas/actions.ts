@@ -17,12 +17,12 @@ const uuidOpc = z.string().optional().transform((v) => (v ? v : null)).refine((v
 
 const metaSchema = z
   .object({
-    escopo: z.enum(["geral", "funcao", "equipe", "individual"], { errorMap: () => ({ message: "Escolha para quem é a meta." }) }),
+    escopo: z.enum(["geral", "funcao", "equipe", "individual"], { error: "Escolha para quem é a meta." }),
     funcao: z.enum(FUNCOES).optional().or(z.literal("").transform(() => undefined)),
     equipe_id: uuidOpc,
     colaborador_id: uuidOpc,
-    periodo: z.enum(["diaria", "semanal", "mensal"], { errorMap: () => ({ message: "Escolha o período da meta." }) }),
-    metrica: z.enum(METRICAS, { errorMap: () => ({ message: "Escolha a métrica." }) }),
+    periodo: z.enum(["diaria", "semanal", "mensal"], { error: "Escolha o período da meta." }),
+    metrica: z.enum(METRICAS, { error: "Escolha a métrica." }),
     valor: z.string().transform(lerMoeda).refine((v) => v !== null && Number.isFinite(v) && v > 0, "O valor da meta precisa ser maior que zero."),
     vigencia_inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Escolha o início da vigência."),
     vigencia_fim: z.string().optional().transform((v) => (v ? v : null)).refine((v) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(v), "Fim da vigência inválido."),

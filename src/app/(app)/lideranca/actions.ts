@@ -15,7 +15,7 @@ const registroSchema = z
   .object({
     id: z.string().optional().transform((v) => (v ? v : null)).refine((v) => v === null || ehUUID(v), "Registro inválido."),
     colaborador_id: z.string().refine(ehUUID, "Escolha o colaborador."),
-    tipo: z.enum(TIPOS, { errorMap: () => ({ message: "Escolha o tipo de registro." }) }),
+    tipo: z.enum(TIPOS, { error: "Escolha o tipo de registro." }),
     titulo: z.string().trim().min(3, "Dê um título (mínimo 3 letras).").max(160, "Título muito longo."),
     descricao: z.string().trim().max(4000, "Texto muito longo.").optional().transform((v) => (v ? v : null)),
     prazo: z.string().optional().transform((v) => (v ? v : null)).refine((v) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(v), "Prazo inválido."),

@@ -27,8 +27,8 @@ const colaboradorSchema = z.object({
     .refine((v) => v === null || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), "E-mail inválido."),
   telefone: z.string().trim().max(30, "Telefone muito longo.").optional().transform((v) => (v ? v : null)),
   cargo: z.string().trim().max(80, "Cargo muito longo.").optional().transform((v) => (v ? v : null)),
-  funcao: z.enum(FUNCOES, { errorMap: () => ({ message: "Escolha a função." }) }),
-  nivel_acesso: z.enum(NIVEIS, { errorMap: () => ({ message: "Escolha o nível de acesso." }) }),
+  funcao: z.enum(FUNCOES, { error: "Escolha a função." }),
+  nivel_acesso: z.enum(NIVEIS, { error: "Escolha o nível de acesso." }),
   data_admissao: z
     .string()
     .optional()

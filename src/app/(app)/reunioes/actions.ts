@@ -74,7 +74,7 @@ export async function mudarStatus(form: FormData) {
 const resultadoSchema = z
   .object({
     id: z.string().refine(ehUUID, "Reunião inválida."),
-    resultado: z.enum(["pendente", "em_negociacao", "proposta_enviada", "venda", "perdida", "sem_fit"], { errorMap: () => ({ message: "Escolha o resultado." }) }),
+    resultado: z.enum(["pendente", "em_negociacao", "proposta_enviada", "venda", "perdida", "sem_fit"], { error: "Escolha o resultado." }),
     proposta_enviada: z.string().optional().transform((v) => v === "on"),
     valor: z.string().optional().transform(lerMoeda).refine((v) => v === null || (Number.isFinite(v) && v >= 0), "Valor inválido. Use, por exemplo, 12.000,00."),
     motivo_perda_id: uuidOpc,

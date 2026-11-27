@@ -70,7 +70,7 @@ const participanteSchema = z
   .object({
     treinamento_id: z.string().refine(ehUUID),
     colaborador_id: z.string().refine(ehUUID),
-    presenca: z.enum(["pendente", "presente", "ausente", "justificado"], { errorMap: () => ({ message: "Escolha a presença." }) }),
+    presenca: z.enum(["pendente", "presente", "ausente", "justificado"], { error: "Escolha a presença." }),
     nota: z
       .string()
       .optional()

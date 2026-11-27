@@ -19,7 +19,7 @@ const presencaSchema = z
   .object({
     colaborador_id: z.string().refine(ehUUID, "Colaborador inválido."),
     data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida."),
-    status: z.enum(STATUS, { errorMap: () => ({ message: "Escolha o status da presença." }) }),
+    status: z.enum(STATUS, { error: "Escolha o status da presença." }),
     hora_entrada: hora,
     hora_saida: hora,
     justificativa: texto(300),
