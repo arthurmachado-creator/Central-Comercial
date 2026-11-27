@@ -58,3 +58,18 @@ export async function registrarVenda(_: EstadoVenda, form: FormData): Promise<Es
   const mes = d.data.slice(0, 7);
   redirect(`/vendas?periodo=mes&data=${mes}-01&pessoa=${d.closer_id}&registrada=1`);
 }
+
+/** Exclui uma venda (gestor e supervisor). Sai do faturamento, das metas, dos gráficos e dos relatórios. */
+export async function excluirVenda(id: string): Promise<{ erro?: string }> {
+  const { supabase, perfil } = await exigirPerfil();
+  if (!ehLider(perfil)) return { erro: "Só gestor e supervisor excluem vendas." };
+  if (!ehUUID(id)) return { erro: "Venda inválida." };
+  const { data, error } = await supabase.from("reunioes").delete().eq("id", id).select("id");
+  if (error) return { erro: mensagemErro(error) };
+  if (!data?.length) return { erro: "Você não pode excluir esta venda." };
+  revalidatePath("/vendas");
+  revalidatePath("/performance");
+  revalidatePath("/relatorios");
+  revalidatePath("/");
+  return {};
+}

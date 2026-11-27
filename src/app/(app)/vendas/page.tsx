@@ -8,6 +8,7 @@ import { ROTULO_FUNCAO, ROTULO_RESULTADO, type Funcao } from "@/lib/rotulos";
 import { diretorio, operacoesPorPessoa, semAcento } from "@/lib/pessoas";
 import { MetaBarra } from "@/components/meta-barra";
 import { MetaSemanal } from "@/components/meta-semanal";
+import { ExcluirVenda } from "./excluir-venda";
 import { lerMetaSemanal } from "@/lib/meta-semanal";
 import { Pizza, CORES_PIZZA as C } from "@/components/graficos";
 import { metaDoPeriodo } from "@/lib/metas-painel";
@@ -174,6 +175,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
           </>
         } />
       {sp.registrada && <div className="mb-4"><Aviso tipo="sucesso">Venda registrada. Ela já está no faturamento e na meta abaixo.</Aviso></div>}
+      {sp.excluida && <div className="mb-4"><Aviso tipo="sucesso">Venda excluída.</Aviso></div>}
       <FiltroPeriodo caminho="/vendas" periodo={periodo} data={data} equipe={equipe} equipes={lider ? equipes ?? [] : undefined} pessoa={lider ? pessoa : undefined} operacao={op} operacoes={[...opcoesOp.values()].sort((a, b) => a.localeCompare(b, "pt-BR"))} pessoas={lider ? todosRpc.map((l) => ({ id: l.colaborador_id, nome: l.nome })).sort((a, b) => a.nome.localeCompare(b.nome)) : undefined} />
       <MetaBarra
         key={(pessoa || "time") + op}
@@ -315,7 +317,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
         ) : (
           <div className="overflow-x-auto">
             <table className="tabela">
-              <thead><tr><th>Data</th><th>Cliente</th><th>Vendedor</th><th>Operação</th><th className="text-right">Valor</th></tr></thead>
+              <thead><tr><th>Data</th><th>Cliente</th><th>Vendedor</th><th>Operação</th><th className="text-right">Valor</th>{lider && <th />}</tr></thead>
               <tbody>
                 {vendasPeriodo.slice(0, 100).map((r) => (
                   <tr key={r.id}>
@@ -324,6 +326,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
                     <td>{nome.get(r.closer_id) ?? "—"}</td>
                     <td>{r.operacao ? <Link href={`/vendas?periodo=${periodo}&data=${data}&op=${encodeURIComponent(r.operacao)}`} className="hover:text-marca-600 hover:underline">{r.operacao}</Link> : <span className="text-slate-400">Sem operação</span>}</td>
                     <td className="text-right font-semibold">{moeda(Number(r.valor ?? 0))}</td>
+                    {lider && <td className="text-right"><ExcluirVenda id={r.id} /></td>}
                   </tr>
                 ))}
               </tbody>

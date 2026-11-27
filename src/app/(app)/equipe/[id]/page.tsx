@@ -83,7 +83,7 @@ export default async function ColaboradorPage({ params, searchParams }: { params
                 operacoes={await listarOperacoes(supabase)}
               />
               <hr className="my-6 border-slate-200" />
-              <AcoesColaborador id={c.id} ativo={c.ativo} proprio={c.id === perfil.id} temLogin={Boolean(c.user_id && c.email)} />
+              <AcoesColaborador id={c.id} nome={c.nome_completo} ativo={c.ativo} proprio={c.id === perfil.id} temLogin={Boolean(c.user_id && c.email)} />
             </section>
           ) : (
             <section className="cartao p-6">

@@ -8,6 +8,7 @@ import { ROTULO_RESULTADO, ROTULO_STATUS_REUNIAO, SELO_STATUS } from "@/lib/rotu
 import { diretorio } from "@/lib/pessoas";
 import { FormReuniao } from "../form-reuniao";
 import { FormResultado, FormRemarcar, ExcluirReuniao } from "./formularios";
+import { ExcluirVenda } from "@/app/(app)/vendas/excluir-venda";
 import { mudarStatus } from "../actions";
 
 export const metadata = { title: "Reunião" };
@@ -43,7 +44,7 @@ export default async function ReuniaoPage({ params, searchParams }: { params: Pr
       <Cabecalho
         titulo={r.lead_nome}
         descricao={`${r.empresa ? r.empresa + " · " : ""}${parseISO(data).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })} às ${hora}`}
-        acoes={<Link href={`/reunioes?data=${data}`} className="botao-secundario">Voltar à agenda</Link>}
+        acoes={r.resultado === "venda" ? <Link href={`/vendas${r.closer_id ? `?pessoa=${r.closer_id}` : ""}`} className="botao-secundario">Voltar para Vendas</Link> : <Link href={`/reunioes?data=${data}`} className="botao-secundario">Voltar à agenda</Link>}
       />
       {sp.criada && <div className="mb-4"><Aviso tipo="sucesso">Reunião agendada. Ela já aparece na agenda e nos indicadores do SDR.</Aviso></div>}
       {sp.remarcada && <div className="mb-4"><Aviso tipo="sucesso">Reunião remarcada. Esta é a nova reunião.</Aviso></div>}
@@ -113,7 +114,7 @@ export default async function ReuniaoPage({ params, searchParams }: { params: Pr
           vendedores={time.filter((t) => t.funcao === "closer" || t.funcao === "vendedor")}
           clientes={clientes ?? []}
         />
-        {ehLider(perfil) && <div className="mt-6 border-t border-slate-200 pt-4"><ExcluirReuniao id={r.id} /></div>}
+        {ehLider(perfil) && <div className="mt-6 border-t border-slate-200 pt-4">{r.resultado === "venda" ? <ExcluirVenda id={r.id} grande depois={`/vendas?excluida=1${r.closer_id ? `&pessoa=${r.closer_id}` : ""}`} /> : <ExcluirReuniao id={r.id} />}</div>}
       </section>
     </>
   );

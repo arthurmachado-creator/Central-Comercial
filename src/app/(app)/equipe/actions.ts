@@ -10,7 +10,7 @@ import { lerMoeda, mensagemErro } from "@/lib/formato";
 import { semAcento } from "@/lib/pessoas";
 import { salvarMetaIndividual } from "@/app/(app)/metas/painel-actions";
 
-export type EstadoForm = { erro?: string; ok?: string; campos?: Record<string, string> } | undefined;
+export type EstadoForm = { erro?: string; ok?: string; campos?: Record<string, string>; temHistorico?: boolean } | undefined;
 
 const uuidOuNulo = z
   .string()
@@ -125,9 +125,27 @@ export async function alternarAtivo(id: string, ativo: boolean): Promise<EstadoF
 }
 
 /** Exclui só quem não tem histórico. Quem já tem registros deve ser inativado, para não perder indicadores. */
-export async function excluirColaborador(id: string): Promise<EstadoForm> {
+/**
+ * Exclui o usuário. Sem histórico, exclui direto. Com histórico, só com apagarHistorico = true
+ * (a tela pede para digitar o nome): apaga as vendas/reuniões em que ele é o vendedor e o cadastro;
+ * presença, prospecção, metas, treinamentos e registros saem junto (cascata). Onde foi só SDR, a reunião fica sem SDR.
+ */
+export async function excluirColaborador(id: string, apagarHistorico = false): Promise<EstadoForm> {
   const { supabase, perfil } = await exigirGestor();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { erro: "Colaborador inválido." };
   if (id === perfil.id) return { erro: "Você não pode excluir o próprio cadastro." };
+
+  if (apagarHistorico) {
+    const { error: e1 } = await supabase.from("reunioes").delete().eq("closer_id", id);
+    if (e1) return { erro: mensagemErro(e1), temHistorico: true };
+    const { data, error } = await supabase.from("colaboradores").delete().eq("id", id).select("id");
+    if (error) return { erro: mensagemErro(error), temHistorico: true };
+    if (!data?.length) return { erro: "Não foi possível excluir este usuário.", temHistorico: true };
+    revalidatePath("/equipe");
+    revalidatePath("/vendas");
+    revalidatePath("/sdr");
+    redirect("/equipe?excluido=1");
+  }
 
   const tabelas: [string, string][] = [
     ["presencas", "colaborador_id"],
@@ -139,7 +157,7 @@ export async function excluirColaborador(id: string): Promise<EstadoForm> {
   ];
   for (const [t, c] of tabelas) {
     const { count } = await supabase.from(t).select("*", { count: "exact", head: true }).eq(c, id);
-    if ((count ?? 0) > 0) return { erro: "Este colaborador já tem histórico (presença, atividades, reuniões ou registros). Inative em vez de excluir." };
+    if ((count ?? 0) > 0) return { erro: "Este colaborador já tem histórico (presença, atividades, vendas ou registros).", temHistorico: true };
   }
   const { error } = await supabase.from("colaboradores").delete().eq("id", id);
   if (error) return { erro: mensagemErro(error) };

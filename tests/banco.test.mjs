@@ -417,5 +417,19 @@ espera(msemSdr[0].n === 0, "colaborador não vê a meta semanal dos outros");
 const [mesAntes] = await como(uGestor, () => q("select meta_para($1, 'faturamento', '2026-11-01', '2026-11-30') m", [ids.clo]));
 espera(Number(mesAntes.m) === 40000, "meta semanal não mexe na meta do mês", mesAntes.m);
 
+console.log("\n22. Excluir venda e usuário de teste com histórico");
+const [vTeste] = await como(uGestor, () => q("insert into reunioes (lead_nome, closer_id, agendada_em, data_hora, status, resultado, proposta_enviada, valor) values ('Venda Teste', $1, '2026-11-26', '2026-11-26 12:00-03', 'realizada', 'venda', true, 1234) returning id", [ids.clo]));
+const supApaga = await como(uSdr1, () => q("delete from reunioes where id = $1 returning id", [vTeste.id]));
+espera(supApaga.length === 0, "SDR não exclui venda");
+const gApaga = await como(uGestor, () => q("delete from reunioes where id = $1 returning id", [vTeste.id]));
+espera(gApaga.length === 1, "gestor exclui uma venda");
+const [cTeste] = await q("insert into colaboradores (nome_completo, funcao, equipe_id) values ('Teste Apagar','closer',$1) returning id", [ids.eA]);
+await como(uGestor, () => q("insert into reunioes (lead_nome, closer_id, sdr_id, agendada_em, data_hora, status, resultado, valor) values ('V1', $1, null, '2026-11-26', '2026-11-26 12:00-03', 'realizada', 'venda', 500), ('V2', $2, $1, '2026-11-26', '2026-11-26 13:00-03', 'realizada', 'venda', 700)", [cTeste.id, ids.clo]));
+await como(uGestor, () => q("insert into metas_semanais (colaborador_id, semana, valor) values ($1, '2026-11-23', 1000)", [cTeste.id]));
+await como(uGestor, () => q("delete from reunioes where closer_id = $1", [cTeste.id]));
+const apagado = await como(uGestor, () => q("delete from colaboradores where id = $1 returning id", [cTeste.id]));
+const [sobra] = await q("select (select count(*)::int from reunioes where lead_nome = 'V1') v1, (select sdr_id from reunioes where lead_nome = 'V2') sdr_v2, (select count(*)::int from metas_semanais where colaborador_id = $1) ms", [cTeste.id]);
+espera(apagado.length === 1 && sobra.v1 === 0 && sobra.sdr_v2 === null && sobra.ms === 0, "usuário de teste sai com as vendas dele; venda de outro vendedor fica, sem o SDR", JSON.stringify(sobra));
+
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);
