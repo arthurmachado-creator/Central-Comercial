@@ -157,11 +157,12 @@ export default async function SdrPage({ searchParams }: { searchParams: Promise<
         ))}
       </section>
 
-      <div className="grid gap-6">
+      {/* Visão geral mostra só o total do time; o detalhe por SDR aparece ao escolher um no filtro */}
+      {pessoa && <div className="grid gap-6">
         <section className="cartao overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-            <h2 className="font-display text-xl uppercase tracking-wide">Ranking de produtividade</h2>
-            <span className="text-xs text-slate-500">Ordenado por reuniões agendadas · semáforo pela meta de agendamentos</span>
+            <h2 className="font-display text-xl uppercase tracking-wide">Números do SDR</h2>
+            <span className="text-xs text-slate-500">Semáforo pela meta de agendamentos</span>
           </div>
           {linhas.length === 0 ? (
             <p className="px-4 pb-4 text-sm text-slate-500">Nenhum SDR ativo{equipe ? " nesta equipe" : ""}.</p>
@@ -208,7 +209,7 @@ export default async function SdrPage({ searchParams }: { searchParams: Promise<
           </p>
         </section>
 
-      </div>
+      </div>}
     </>
   );
 }

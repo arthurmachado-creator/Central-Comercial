@@ -126,13 +126,14 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
     return resto > 0 ? [...topo, { rotulo: "Outros", valor: resto, cor: C.cinza }] : topo;
   };
   // Visão geral: tudo junto, sem dividir. A divisão só aparece ao filtrar vendedor e/ou operação.
-  const pizza1 = !op && !pessoa
-    ? null
-    : !op
-    ? { titulo: "Faturamento por operação", sub: `Quanto ${todosRpc.find((l) => l.colaborador_id === pessoa)?.nome.split(" ")[0] ?? "o vendedor"} faturou em cada operação no período.`, itens: agrupar(somarPor((r) => r.operacao || "Sem operação")) }
-    : pessoa
-      ? { titulo: "Faturamento por cliente", sub: `Clientes da operação ${op} no período.`, itens: agrupar(somarPor((r) => r.empresa || r.lead_nome || "Sem nome")) }
-      : { titulo: "Faturamento por vendedor", sub: `Quanto cada vendedor vendeu na operação ${op}.`, itens: agrupar(linhas.map((l) => [l.nome, Number(l.faturamento)] as [string, number])) };
+  const totalVendido = vendasPeriodo.reduce((a, r) => a + Number(r.valor ?? 0), 0);
+  const ordenar = (pares: [string, number][]) => pares.filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const detalheTotal: { rotulo: string; linhas: [string, number][] } | null =
+    pessoa && !op
+      ? { rotulo: "Por operação", linhas: ordenar(somarPor((r) => r.operacao || "Sem operação")) }
+      : op && !pessoa
+        ? { rotulo: "Por vendedor", linhas: ordenar(linhas.map((l) => [l.nome, Number(l.faturamento)] as [string, number])) }
+        : null;
   // Pizza 2: como terminaram as reuniões do período
   const cont = { venda: 0, perdida: 0, neg: 0, ns: 0, canc: 0, aguard: 0 };
   reun.forEach((r) => {
@@ -184,16 +185,28 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
         editavel={perfil.nivel_acesso === "gestor" && !op}
         alvo={pessoa ? { tipo: "individual", colaboradorId: pessoa, metrica: "faturamento" } : { tipo: "time", chave: "vendas_faturamento" }}
       />
-      <div className={`mb-6 grid gap-4 ${pizza1 ? "lg:grid-cols-2" : ""}`}>
-        {pizza1 && (
-          <Pizza
-            titulo={pizza1.titulo}
-            subtitulo={pizza1.sub}
-            moeda
-            rotuloTotal="faturado"
-            itens={pizza1.itens}
-          />
-        )}
+      <div className="mb-6 grid gap-4 lg:grid-cols-2">
+        <section className="cartao flex flex-col p-5">
+          <h2 className="font-display text-xl uppercase tracking-wide">Faturamento total</h2>
+          <p className="text-xs text-slate-500">
+            {pessoa || op ? `Vendas fechadas no período${op ? ` · operação ${op}` : ""}.` : "Todas as vendas do time no período. Para ver por vendedor ou operação, use o filtro."}
+          </p>
+          <p className="mt-4 font-display text-5xl leading-none text-slate-900">{moeda(totalVendido)}</p>
+          <p className="mt-1 text-sm text-slate-500">{num(vendasPeriodo.length)} {vendasPeriodo.length === 1 ? "venda" : "vendas"}</p>
+          {detalheTotal && detalheTotal.linhas.length > 0 && (
+            <div className="mt-5">
+              <p className="rotulo">{detalheTotal.rotulo}</p>
+              <ul className="divide-y divide-slate-200">
+                {detalheTotal.linhas.map(([rot, v]) => (
+                  <li key={rot} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+                    <span className="text-slate-700">{rot}</span>
+                    <span className="font-semibold text-slate-900">{moeda(v)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
         <Pizza
           titulo="Como terminaram as reuniões"
           subtitulo="Reuniões com data no período, pelo resultado."
@@ -243,7 +256,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
         </div>
       </section>
 
-      <section className="cartao mb-6 overflow-hidden">
+      {(pessoa || op) && <section className="cartao mb-6 overflow-hidden">
         <h2 className="px-4 py-3 font-display text-xl uppercase tracking-wide">Performance individual</h2>
         {linhas.length === 0 ? (
           <p className="px-4 pb-4 text-sm text-slate-500">Nenhum closer ou vendedor ativo{equipe ? " nesta equipe" : ""}.</p>
@@ -285,7 +298,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
             </table>
           </div>
         )}
-      </section>
+      </section>}
 
       {(pessoa || op) && <section className="cartao mb-6 overflow-hidden">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3">
