@@ -16,6 +16,18 @@ Marque cada item antes de liberar o sistema para o time.
 - [ ] **Database > Backups**: confira se o backup diário está ativo. O plano grátis guarda 7 dias; o Pro, 30.
 - [ ] A chave `service_role` / `sb_secret_…` **não** está em nenhum arquivo do projeto nem na Vercel. O sistema só usa a chave pública.
 
+## E-mail de "Esqueci minha senha"
+
+- [ ] **Serviço de e-mail próprio (SMTP).** O e-mail embutido do Supabase só entrega para os membros do projeto **no Supabase** e manda poucos e-mails por hora. Para o time inteiro receber o link de senha nova, configure um serviço em **Project Settings → Authentication → SMTP Settings**: Resend, Brevo, Amazon SES ou o SMTP do Google Workspace da empresa.
+- [ ] **Link que funciona em qualquer aparelho** (recomendado). Em **Authentication → Emails → Reset Password**, troque o link do modelo por:
+
+  ```
+  {{ .SiteURL }}/auth/confirmar?token_hash={{ .TokenHash }}&type=recovery&proximo=/nova-senha
+  ```
+
+  Sem essa troca, o link do e-mail só funciona se for aberto **no mesmo navegador** em que a pessoa pediu a redefinição.
+- [ ] **Site URL e Redirect URLs** configurados (seção do banco, acima). O link do e-mail usa esses endereços.
+
 ## Hospedagem (Vercel)
 
 - [ ] Variáveis em **Settings > Environment Variables**, para Production, Preview e Development:

@@ -103,6 +103,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
         </div>
       </form>
 
+      {sp.senha === "alterada" && <div className="mb-6"><Aviso tipo="sucesso">Senha alterada. Use a senha nova nas próximas vezes que entrar.</Aviso></div>}
       {erro && <div className="mb-6"><Aviso tipo="erro">Não foi possível calcular os indicadores. Verifique se o banco foi configurado (arquivo supabase/migrations).</Aviso></div>}
 
       <section className="mb-6 grid gap-4 lg:grid-cols-[1fr_2fr]">

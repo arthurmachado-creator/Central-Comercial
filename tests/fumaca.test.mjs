@@ -10,12 +10,21 @@ const espera = (cond, nome, det) => {
 const pega = (p) => fetch(BASE + p, { redirect: "manual" });
 
 console.log(`Servidor: ${BASE}\n`);
-for (const p of ["/login", "/primeiro-acesso"]) {
+for (const p of ["/login", "/primeiro-acesso", "/esqueci-senha"]) {
   const r = await pega(p);
   const html = await r.text();
   espera(r.status === 200 && html.includes("Grupo Silva"), `${p} abre (200)`, r.status);
 }
-const internas = ["/", "/equipe", "/presenca", "/rotina", "/reunioes", "/sdr", "/vendas", "/metas", "/performance", "/alertas", "/lideranca", "/relatorios", "/cadastros", "/treinamentos"];
+{
+  const r = await pega("/auth/confirmar");
+  espera([302, 303, 307, 308].includes(r.status) && (r.headers.get("location") ?? "").includes("/esqueci-senha?erro=link"), "link de senha inválido volta para 'Esqueci minha senha'", `${r.status} ${r.headers.get("location")}`);
+  const r2 = await pega("/auth/confirmar?code=falso&proximo=https://site-malicioso.com");
+  const loc = r2.headers.get("location") ?? "";
+  espera(!loc.includes("site-malicioso"), "link de senha não redireciona para outro site", loc);
+  const login = await (await pega("/login")).text();
+  espera(login.includes("/esqueci-senha"), "tela de login tem o link 'Esqueci minha senha'");
+}
+const internas = ["/nova-senha", "/","/equipe", "/presenca", "/rotina", "/reunioes", "/sdr", "/vendas", "/metas", "/performance", "/alertas", "/lideranca", "/relatorios", "/cadastros", "/treinamentos"];
 for (const p of internas) {
   const r = await pega(p);
   espera([302, 303, 307, 308].includes(r.status) && (r.headers.get("location") ?? "").includes("/login"), `${p} sem login vai para /login`, `${r.status} ${r.headers.get("location")}`);

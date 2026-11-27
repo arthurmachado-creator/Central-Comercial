@@ -1,7 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const ROTAS_PUBLICAS = ["/login", "/primeiro-acesso"];
+// Só para quem não está logado (quem está logado é levado ao painel)
+const ROTAS_PUBLICAS = ["/login", "/primeiro-acesso", "/esqueci-senha"];
+// Abertas com ou sem login: o link do e-mail precisa funcionar nos dois casos
+const ROTAS_ABERTAS = ["/auth/confirmar"];
 
 export async function updateSession(request: NextRequest) {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
@@ -33,6 +36,7 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  if (ROTAS_ABERTAS.some((r) => request.nextUrl.pathname.startsWith(r))) return response;
   const publica = ROTAS_PUBLICAS.some((r) => request.nextUrl.pathname.startsWith(r));
   if (!user && !publica) {
     const url = request.nextUrl.clone();

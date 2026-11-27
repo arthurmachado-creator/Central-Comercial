@@ -56,7 +56,8 @@ export function MenuLateral({ itens, nome, nivel, sair }: { itens: ItemMenu[]; n
       <div className="border-t border-slate-200 px-5 py-4">
         <p className="truncate text-sm font-semibold text-slate-900">{nome}</p>
         <p className="text-xs text-marca-600">{nivel}</p>
-        <form action={sair} className="mt-3">
+        <form action={sair} className="mt-3 flex items-center gap-4">
+          <Link href="/nova-senha" onClick={() => setAberto(false)} className="text-xs font-semibold text-slate-500 hover:text-slate-900 hover:underline">Trocar senha</Link>
           <button className="text-xs font-semibold text-slate-500 hover:text-slate-900 hover:underline">Sair</button>
         </form>
       </div>

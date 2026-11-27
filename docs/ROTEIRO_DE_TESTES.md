@@ -90,9 +90,17 @@ Use uma janela anônima do navegador para entrar como S e C sem sair da sua cont
 40. **Persistência:** feche o navegador, entre de novo em outro computador ou no celular → tudo continua lá.
 41. **Auditoria:** como **G**, abra o cadastro de C → "Histórico de alterações" mostra as mudanças feitas.
 
-## 8. Limpeza
+## 8. Senha
 
-42. Depois de aprovado, remova os dados de teste:
+42. **Trocar senha:** como **C**, clique em **Trocar senha** (no rodapé do menu), defina uma senha nova → volta ao painel com "Senha alterada". Saia e entre com a senha nova.
+43. **Esqueci minha senha:** saia, clique em **Esqueci minha senha** na tela de login e informe o e-mail de C → aparece a mensagem de link enviado. Abra o e-mail e clique no link → abre "Criar senha nova" → salve e entre com ela.
+44. Informe na mesma tela um e-mail **sem** acesso → aparece a mesma mensagem (o sistema não revela quais e-mails existem) e nenhum e-mail chega.
+
+> O passo 43 só funciona para o time depois de configurar o serviço de e-mail próprio (veja [PRODUCAO.md](PRODUCAO.md), seção "E-mail de Esqueci minha senha").
+
+## 9. Limpeza
+
+45. Depois de aprovado, remova os dados de teste:
     - inative C, S e "Closer Teste" (ou exclua quem não tem histórico);
     - encerre as metas de teste;
     - desative o "Cliente Teste".
