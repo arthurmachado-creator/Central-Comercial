@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { exigirGestor } from "@/lib/sessao";
-import { ehUUID, hojeISO, lerMoeda, mensagemErro, somarDias } from "@/lib/formato";
+import { exigirGestor, exigirPerfil, ehLider } from "@/lib/sessao";
+import { ehDataISO, ehUUID, hojeISO, lerMoeda, mensagemErro, parseISO, somarDias } from "@/lib/formato";
 
 export type EstadoMetaPainel = { erro?: string; ok?: string } | undefined;
 
@@ -79,4 +79,23 @@ export async function lerMetaIndividualMensal(colaboradorId: string, metrica: st
     .order("vigencia_inicio", { ascending: false });
   const v = (data ?? []).find((m) => !m.vigencia_fim || m.vigencia_fim >= somarDias(hoje, 0));
   return v ? Number(v.valor) : null;
+}
+
+/** Meta semanal de vendas do vendedor (segunda a sexta), alinhada individualmente pelo líder */
+export async function salvarMetaSemanal(colaboradorId: string, segunda: string, valorTexto: string): Promise<EstadoMetaPainel> {
+  const { supabase, perfil } = await exigirPerfil();
+  if (!ehLider(perfil)) return { erro: "Só gestor e supervisor definem a meta semanal." };
+  if (!ehUUID(colaboradorId)) return { erro: "Colaborador inválido." };
+  if (!ehDataISO(segunda) || parseISO(segunda).getDay() !== 1) return { erro: "Semana inválida." };
+  const valor = lerMoeda(valorTexto);
+  if (valor === null || !Number.isFinite(valor) || valor <= 0) return { erro: "Informe um valor maior que zero. Ex.: 10.000,00" };
+  const { data, error } = await supabase
+    .from("metas_semanais")
+    .upsert({ colaborador_id: colaboradorId, semana: segunda, valor }, { onConflict: "colaborador_id,semana" })
+    .select("semana");
+  if (error) return { erro: mensagemErro(error) };
+  if (!data?.length) return { erro: "Você não pode definir a meta desta pessoa." };
+  revalidar();
+  revalidatePath(`/equipe/${colaboradorId}`);
+  return { ok: "Meta semanal salva." };
 }

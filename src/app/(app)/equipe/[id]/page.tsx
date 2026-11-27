@@ -1,3 +1,5 @@
+import { MetaSemanal } from "@/components/meta-semanal";
+import { lerMetaSemanal } from "@/lib/meta-semanal";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { exigirPerfil, ehLider } from "@/lib/sessao";
@@ -69,6 +71,21 @@ export default async function ColaboradorPage({ params, searchParams }: { params
         <div className="cartao p-4"><p className="rotulo">Vendas no mês</p><p className="text-2xl font-bold">{num(d?.vendas)}</p><p className="text-xs text-slate-500">{moeda(d?.faturamento)}</p></div>
         <div className="cartao p-4"><p className="rotulo">Atingimento</p><p className="text-2xl font-bold">{d?.atingimento == null ? "—" : pct(d.atingimento)}</p><p className="text-xs text-slate-500">{d?.metrica_principal ? "Métrica principal da função" : "Função sem meta principal"}</p></div>
       </section>
+
+      {(c.funcao === "closer" || c.funcao === "vendedor") && (
+        <div className="mb-6">
+          <MetaSemanal
+            colaboradorId={c.id}
+            nome={c.nome_completo.split(" ")[0]}
+            dados={await lerMetaSemanal(supabase, c.id)}
+            editavel={ehLider(perfil) && c.id !== perfil.id}
+            compacta
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            A meta semanal recomeça toda segunda. Também aparece em <Link href={`/vendas?pessoa=${c.id}`} className="font-semibold underline hover:text-marca-600">Vendas</Link>, ao filtrar por esta pessoa.
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
         <div className="flex flex-col gap-6">

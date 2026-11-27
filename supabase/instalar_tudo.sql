@@ -1,4 +1,4 @@
--- INSTALAÇÃO COMPLETA DO BANCO (gerado de supabase/migrations: 0001_estrutura.sql, 0002_permissoes.sql, 0003_presenca_treinamentos.sql, 0004_rotina_do_time.sql, 0005_prospeccao_reunioes_vendas.sql, 0006_metas_alertas.sql, 0007_gestao_lider.sql, 0008_gestao_semanal.sql, 0009_operacao_colaborador.sql, 0010_canais_metas_painel.sql, 0011_agenda_interna.sql, 0012_varias_operacoes.sql, 0013_sugestao_semana.sql)
+-- INSTALAÇÃO COMPLETA DO BANCO (gerado de supabase/migrations: 0001_estrutura.sql, 0002_permissoes.sql, 0003_presenca_treinamentos.sql, 0004_rotina_do_time.sql, 0005_prospeccao_reunioes_vendas.sql, 0006_metas_alertas.sql, 0007_gestao_lider.sql, 0008_gestao_semanal.sql, 0009_operacao_colaborador.sql, 0010_canais_metas_painel.sql, 0011_agenda_interna.sql, 0012_varias_operacoes.sql, 0013_sugestao_semana.sql, 0014_meta_semanal.sql)
 -- Use num projeto NOVO: cole tudo no SQL Editor e clique em Run.
 -- Num projeto que já tem as migrações anteriores, rode só os arquivos novos da pasta migrations.
 
@@ -1854,3 +1854,49 @@ end $$;
 drop trigger if exists sugestao_autor on public.sugestoes_semana;
 create trigger sugestao_autor before insert or update on public.sugestoes_semana
   for each row execute function public.tg_sugestao_autor();
+
+
+-- ===== 0014_meta_semanal.sql =====
+-- =====================================================================
+-- Meta semanal de vendas por vendedor: alinhada individualmente, vale de
+-- segunda 00:00 a sexta 23:59 e recomeça toda segunda (uma linha por semana).
+-- Não entra no cálculo das metas mensais. Pode ser rodado mais de uma vez sem erro.
+-- =====================================================================
+
+create table if not exists public.metas_semanais (
+  colaborador_id uuid not null references public.colaboradores(id) on delete cascade,
+  semana date not null check (extract(isodow from semana) = 1),   -- segunda-feira da semana
+  valor numeric(14,2) not null check (valor > 0),
+  observacao text check (observacao is null or length(observacao) <= 500),
+  definido_por uuid references public.colaboradores(id) on delete set null,
+  atualizado_em timestamptz not null default now(),
+  primary key (colaborador_id, semana)
+);
+
+alter table public.metas_semanais enable row level security;
+
+drop policy if exists ms_ler on public.metas_semanais;
+drop policy if exists ms_gerir on public.metas_semanais;
+-- Vê: o próprio vendedor e quem o lidera. Define: gestor, ou supervisor de quem ele lidera.
+create policy ms_ler on public.metas_semanais for select to authenticated using (public.pode_ver(colaborador_id));
+create policy ms_gerir on public.metas_semanais for all to authenticated
+  using (public.pode_gerir(colaborador_id)) with check (public.pode_gerir(colaborador_id));
+
+grant select, insert, update, delete on public.metas_semanais to authenticated;
+revoke all on public.metas_semanais from anon;
+
+create or replace function public.tg_meta_semanal_autor() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.definido_por := public.meu_colaborador_id();
+  new.atualizado_em := now();
+  return new;
+end $$;
+
+drop trigger if exists meta_semanal_autor on public.metas_semanais;
+create trigger meta_semanal_autor before insert or update on public.metas_semanais
+  for each row execute function public.tg_meta_semanal_autor();
+
+drop trigger if exists metas_semanais_auditoria on public.metas_semanais;
+create trigger metas_semanais_auditoria after insert or update or delete on public.metas_semanais
+  for each row execute function public.tg_auditoria();

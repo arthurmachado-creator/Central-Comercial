@@ -7,6 +7,8 @@ import { dataBR, ehDataISO, ehUUID, hojeISO, intervalo, moeda, num, pct, type Pe
 import { ROTULO_FUNCAO, ROTULO_RESULTADO, type Funcao } from "@/lib/rotulos";
 import { diretorio, operacoesPorPessoa, semAcento } from "@/lib/pessoas";
 import { MetaBarra } from "@/components/meta-barra";
+import { MetaSemanal } from "@/components/meta-semanal";
+import { lerMetaSemanal } from "@/lib/meta-semanal";
 import { Pizza, CORES_PIZZA as C } from "@/components/graficos";
 import { metaDoPeriodo } from "@/lib/metas-painel";
 import { somarDias, timestampBR } from "@/lib/formato";
@@ -150,6 +152,8 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
   const metaPeriodo = op ? null : pessoa ? (metaIndPeriodo != null ? Number(metaIndPeriodo) : null) : metaDoPeriodo(metaMensal, inicio, fim);
   const esperado = op || fimCalc === fim ? null : pessoa ? (metaIndAteHoje != null ? Number(metaIndAteHoje) : null) : metaDoPeriodo(metaMensal, inicio, fimCalc);
   const nomePessoa = pessoa ? todosRpc.find((l) => l.colaborador_id === pessoa)?.nome ?? "" : "";
+  // Semana da meta semanal: a atual (recomeça toda segunda); filtrando por dia/semana, a semana escolhida
+  const metaSemanal = pessoa ? await lerMetaSemanal(supabase, pessoa, periodo === "mes" ? hoje : data) : null;
   const maxMotivo = Math.max(1, ...motivos.map((m) => Number(m.quantidade)));
   const nome = new Map(time.map((t) => [t.id, t.nome]));
   const soma = (k: keyof Linha) => linhas.reduce((a, l) => a + Number(l[k] ?? 0), 0);
@@ -183,6 +187,8 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
         editavel={perfil.nivel_acesso === "gestor" && !op}
         alvo={pessoa ? { tipo: "individual", colaboradorId: pessoa, metrica: "faturamento" } : { tipo: "time", chave: "vendas_faturamento" }}
       />
+      {/* Meta semanal: só na visão individual do vendedor */}
+      {metaSemanal && pessoa && <MetaSemanal key={pessoa + metaSemanal.segunda} colaboradorId={pessoa} nome={nomePessoa.split(" ")[0]} dados={metaSemanal} editavel={lider} />}
       <div className="mb-6 grid gap-4 lg:grid-cols-2">
         <Pizza
           titulo="Faturamento total"

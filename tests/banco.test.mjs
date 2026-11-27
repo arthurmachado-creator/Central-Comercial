@@ -54,6 +54,8 @@ await db.exec(migracao("0012_varias_operacoes.sql"));
 await db.exec(migracao("0012_varias_operacoes.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0013_sugestao_semana.sql"));
 await db.exec(migracao("0013_sugestao_semana.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0014_meta_semanal.sql"));
+await db.exec(migracao("0014_meta_semanal.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -399,6 +401,21 @@ const sgSdr = await como(uSdr1, () => q("select count(*)::int n from sugestoes_s
 espera(sgSdr[0].n === 0 || sgSdr[0].n === 1, "colaborador só lê a sugestão da própria equipe", JSON.stringify(sgSdr));
 await deveFalhar("semana da sugestão precisa começar na segunda", () => como(uGestor, () => q("insert into sugestoes_semana (equipe_id, semana, conteudo) values ($1, '2026-11-25', '{}')", [ids.eA])), "check");
 
+
+console.log("\n21. Meta semanal de vendas");
+await como(uSup, () => q("insert into metas_semanais (colaborador_id, semana, valor) values ($1, '2026-11-23', 8000)", [ids.clo]));
+const [msem] = await q("select valor, definido_por from metas_semanais where colaborador_id = $1 and semana = '2026-11-23'", [ids.clo]);
+espera(Number(msem.valor) === 8000 && msem.definido_por === ids.sup, "supervisor define a meta semanal do vendedor da equipe (e fica registrado quem)", JSON.stringify(msem));
+await como(uGestor, () => q("insert into metas_semanais (colaborador_id, semana, valor) values ($1, '2026-11-23', 9000) on conflict (colaborador_id, semana) do update set valor = excluded.valor", [ids.clo]));
+const [msem2] = await q("select valor from metas_semanais where colaborador_id = $1 and semana = '2026-11-23'", [ids.clo]);
+espera(Number(msem2.valor) === 9000, "gestor ajusta a meta da semana (uma por semana)");
+await deveFalhar("meta semanal precisa começar na segunda", () => como(uGestor, () => q("insert into metas_semanais (colaborador_id, semana, valor) values ($1, '2026-11-24', 100)", [ids.clo])), "check");
+await deveFalhar("meta semanal zero é recusada", () => como(uGestor, () => q("insert into metas_semanais (colaborador_id, semana, valor) values ($1, '2026-11-30', 0)", [ids.clo])), "check");
+await deveFalhar("supervisor não define meta de quem não lidera", () => como(uSup, () => q("insert into metas_semanais (colaborador_id, semana, valor) values ($1, '2026-11-23', 100)", [ids.sdr2])), "row-level security");
+const msemSdr = await como(uSdr1, () => q("select count(*)::int n from metas_semanais"));
+espera(msemSdr[0].n === 0, "colaborador não vê a meta semanal dos outros");
+const [mesAntes] = await como(uGestor, () => q("select meta_para($1, 'faturamento', '2026-11-01', '2026-11-30') m", [ids.clo]));
+espera(Number(mesAntes.m) === 40000, "meta semanal não mexe na meta do mês", mesAntes.m);
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);
