@@ -388,7 +388,7 @@ export default async function SemanalPage({ searchParams }: { searchParams: Prom
                 <ul className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
                   <li><Link href="/presenca" className="font-semibold underline hover:text-marca-600">Marcar a presença do dia</Link> <span className="block text-slate-500">presença, atrasos e faltas</span></li>
                   <li><Link href="/rotina" className="font-semibold underline hover:text-marca-600">Encontro da rotina</Link> <span className="block text-slate-500">lista de presença da daily ou do treinamento</span></li>
-                  <li><Link href="/reunioes?periodo=dia" className="font-semibold underline hover:text-marca-600">Reuniões de hoje</Link> <span className="block text-slate-500">confirmar e atualizar o status</span></li>
+                  <li><Link href="/vendas/registrar" className="font-semibold underline hover:text-marca-600">Registrar vendas</Link> <span className="block text-slate-500">lançar as vendas fechadas do dia</span></li>
                   <li><Link href="/alertas" className="font-semibold underline hover:text-marca-600">Alertas</Link> <span className="block text-slate-500">o que precisa de ação hoje</span></li>
                 </ul>
               </section>

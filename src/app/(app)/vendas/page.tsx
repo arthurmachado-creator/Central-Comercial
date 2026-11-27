@@ -7,9 +7,9 @@ import { dataBR, ehDataISO, ehUUID, hojeISO, intervalo, moeda, num, pct, type Pe
 import { ROTULO_FUNCAO, ROTULO_RESULTADO, type Funcao } from "@/lib/rotulos";
 import { diretorio } from "@/lib/pessoas";
 import { MetaBarra } from "@/components/meta-barra";
-import { BarrasHorizontais, ColunasPorDia } from "@/components/graficos";
+import { Pizza, CORES_PIZZA as C } from "@/components/graficos";
 import { metaDoPeriodo } from "@/lib/metas-painel";
-import { somarDias, timestampBR, dataDoTimestamp, parseISO } from "@/lib/formato";
+import { somarDias, timestampBR } from "@/lib/formato";
 
 export const metadata = { title: "Vendas" };
 
@@ -48,7 +48,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
   const [{ data: reunRaw }, { data: motivosTab }, { data: metaTime }, { data: metaInd }, { data: metaIndPeriodo }, { data: metaIndAteHoje }] = await Promise.all([
     supabase
       .from("reunioes")
-      .select("data_hora, status, resultado, valor, proposta_enviada, motivo_perda_id, closer_id")
+      .select("data_hora, status, resultado, valor, proposta_enviada, motivo_perda_id, closer_id, lead_nome, empresa")
       .in("closer_id", idsVend.length ? idsVend : nenhum)
       .gte("data_hora", timestampBR(inicio, "00:00"))
       .lt("data_hora", timestampBR(somarDias(fim, 1), "00:00")),
@@ -60,7 +60,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
     pessoa ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "faturamento", p_inicio: inicio, p_fim: fim }) : Promise.resolve({ data: null }),
     pessoa && fimCalc !== fim ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "faturamento", p_inicio: inicio, p_fim: fimCalc }) : Promise.resolve({ data: null }),
   ]);
-  const reun = (reunRaw ?? []) as { data_hora: string; status: string; resultado: string; valor: number | null; proposta_enviada: boolean; motivo_perda_id: string | null; closer_id: string }[];
+  const reun = (reunRaw ?? []) as { data_hora: string; status: string; resultado: string; valor: number | null; proposta_enviada: boolean; motivo_perda_id: string | null; closer_id: string; lead_nome: string | null; empresa: string | null }[];
   const nomeMotivo = new Map(((motivosTab ?? []) as { id: string; nome: string }[]).map((m) => [m.id, m.nome]));
   const motivosPessoa = new Map<string, number>();
   reun.filter((r) => r.resultado === "perdida").forEach((r) => {
@@ -71,12 +71,30 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
     ? [...motivosPessoa.entries()].map(([motivo, quantidade]) => ({ motivo, quantidade })).sort((a, b) => b.quantidade - a.quantidade)
     : ((motivosRaw ?? []) as { motivo: string; quantidade: number }[]);
 
-  const diasPeriodo: string[] = [];
-  for (let d = inicio; d <= fim; d = somarDias(d, 1)) { const g = parseISO(d).getDay(); if (g !== 0 && g !== 6) diasPeriodo.push(d); }
-  const porDia = new Map(diasPeriodo.map((d) => [d, { fat: 0, vendas: 0 }]));
+  // Pizza 1: faturamento por vendedor (time) ou por cliente (vendedor escolhido)
+  const fatPorCliente = new Map<string, number>();
   reun.filter((r) => r.resultado === "venda").forEach((r) => {
-    const x = porDia.get(dataDoTimestamp(r.data_hora));
-    if (x) { x.fat += Number(r.valor ?? 0); x.vendas++; }
+    const k = r.empresa || r.lead_nome || "Sem nome";
+    fatPorCliente.set(k, (fatPorCliente.get(k) ?? 0) + Number(r.valor ?? 0));
+  });
+  const agrupar = (pares: [string, number][], max = 6) => {
+    const ord = pares.filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    const topo = ord.slice(0, max).map(([rotulo, valor]) => ({ rotulo, valor }));
+    const resto = ord.slice(max).reduce((a, [, v]) => a + v, 0);
+    return resto > 0 ? [...topo, { rotulo: "Outros", valor: resto, cor: C.cinza }] : topo;
+  };
+  const fatias1 = pessoa
+    ? agrupar([...fatPorCliente.entries()])
+    : agrupar(linhas.map((l) => [l.nome, Number(l.faturamento)] as [string, number]));
+  // Pizza 2: como terminaram as reuniões do período
+  const cont = { venda: 0, perdida: 0, neg: 0, ns: 0, canc: 0, aguard: 0 };
+  reun.forEach((r) => {
+    if (r.resultado === "venda") cont.venda++;
+    else if (r.resultado === "perdida") cont.perdida++;
+    else if (r.status === "no_show") cont.ns++;
+    else if (r.status === "cancelada" || r.status === "remarcada") cont.canc++;
+    else if (r.resultado === "em_negociacao" || r.resultado === "proposta_enviada" || r.proposta_enviada) cont.neg++;
+    else cont.aguard++;
   });
 
   const metaMensalInd = metaInd && (!metaInd.vigencia_fim || metaInd.vigencia_fim >= hoje) ? Number(metaInd.valor) : null;
@@ -99,7 +117,6 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
     <>
       <Cabecalho titulo={lider ? "Vendas" : "Minhas vendas"} descricao={rotulo.charAt(0).toUpperCase() + rotulo.slice(1)} acoes={
           <>
-            <Link href="/reunioes" className="botao-secundario">Reuniões</Link>
             {(lider || perfil.funcao === "closer" || perfil.funcao === "vendedor") && (
               <Link href={`/vendas/registrar${pessoa ? `?pessoa=${pessoa}` : ""}`} className="botao-primario">Registrar venda</Link>
             )}
@@ -120,22 +137,24 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
         alvo={pessoa ? { tipo: "individual", colaboradorId: pessoa, metrica: "faturamento" } : { tipo: "time", chave: "vendas_faturamento" }}
       />
       <div className="mb-6 grid gap-4 lg:grid-cols-2">
-        <ColunasPorDia
-          titulo="Faturamento por dia"
+        <Pizza
+          titulo={pessoa ? "Faturamento por cliente" : "Faturamento por vendedor"}
+          subtitulo={pessoa ? "De onde veio o faturamento no período." : "Quanto cada vendedor trouxe do faturamento do período."}
           moeda
-          series={[{ nome: "Faturamento", cor: "bg-marca-600" }]}
-          dias={diasPeriodo.map((d) => ({ rotulo: `${d.slice(8)}/${d.slice(5, 7)}`, valores: [porDia.get(d)!.fat] }))}
+          rotuloTotal="faturado"
+          itens={fatias1}
         />
-        <BarrasHorizontais
-          titulo="Das reuniões às vendas"
-          subtitulo="Cada etapa em % das reuniões recebidas."
-          modo="funil"
+        <Pizza
+          titulo="Como terminaram as reuniões"
+          subtitulo="Reuniões com data no período, pelo resultado."
+          rotuloTotal="reuniões"
           itens={[
-            { rotulo: "Reuniões recebidas", valor: t.rec, cor: "bg-slate-500" },
-            { rotulo: "Realizadas", valor: t.real, cor: "bg-sky-500" },
-            { rotulo: "Propostas enviadas", valor: t.prop, cor: "bg-marca-600" },
-            { rotulo: "Vendas fechadas", valor: t.ven, cor: "bg-emerald-500" },
-            { rotulo: "Vendas perdidas", valor: t.perd, cor: "bg-red-500" },
+            { rotulo: "Vendas fechadas", valor: cont.venda, cor: C.verde },
+            { rotulo: "Em negociação / proposta", valor: cont.neg, cor: C.marca },
+            { rotulo: "Perdidas", valor: cont.perdida, cor: C.vermelho },
+            { rotulo: "No-show", valor: cont.ns, cor: C.laranja },
+            { rotulo: "Canceladas / remarcadas", valor: cont.canc, cor: C.cinza },
+            { rotulo: "Aguardando resultado", valor: cont.aguard, cor: C.azul },
           ]}
         />
       </div>

@@ -5,7 +5,7 @@ import { Aviso } from "@/components/aviso";
 import { FiltroPeriodo, corSemaforo } from "@/components/filtro-periodo";
 import { ehDataISO, ehUUID, hojeISO, intervalo, num, pct, somarDias, timestampBR, dataDoTimestamp, parseISO, type Periodo } from "@/lib/formato";
 import { MetaBarra } from "@/components/meta-barra";
-import { BarrasHorizontais, ColunasPorDia } from "@/components/graficos";
+import { Pizza, ColunasPorDia, CORES_PIZZA as C } from "@/components/graficos";
 import { metaDoPeriodo } from "@/lib/metas-painel";
 
 export const metadata = { title: "Painel dos SDRs" };
@@ -61,11 +61,11 @@ export default async function SdrPage({ searchParams }: { searchParams: Promise<
 
   const somaAtiv = (k: keyof Ativ) => ativ.reduce((a, x) => a + Number(x[k] ?? 0), 0);
   const canais = [
-    { rotulo: "Ligações", valor: somaAtiv("ligacoes"), cor: "bg-marca-600" },
-    { rotulo: "WhatsApp", valor: somaAtiv("whatsapp"), cor: "bg-emerald-500" },
-    { rotulo: "E-mail", valor: somaAtiv("email"), cor: "bg-sky-500" },
-    { rotulo: "LinkedIn", valor: somaAtiv("linkedin"), cor: "bg-indigo-400" },
-    { rotulo: "Outras mensagens", valor: somaAtiv("mensagens"), cor: "bg-slate-500" },
+    { rotulo: "Ligações", valor: somaAtiv("ligacoes"), cor: C.marca },
+    { rotulo: "WhatsApp", valor: somaAtiv("whatsapp"), cor: C.verde },
+    { rotulo: "E-mail", valor: somaAtiv("email"), cor: C.azul },
+    { rotulo: "LinkedIn", valor: somaAtiv("linkedin"), cor: C.roxo },
+    { rotulo: "Outras mensagens", valor: somaAtiv("mensagens"), cor: C.cinza },
   ];
 
   // Dia a dia: prospecções e reuniões feitas
@@ -117,17 +117,17 @@ export default async function SdrPage({ searchParams }: { searchParams: Promise<
         alvo={pessoa ? { tipo: "individual", colaboradorId: pessoa, metrica: "reunioes_realizadas" } : { tipo: "time", chave: "sdr_reunioes_feitas" }}
       />
       <div className="mb-6 grid gap-4 lg:grid-cols-2">
-        <BarrasHorizontais titulo="Prospecção por canal" subtitulo="Quanto de cada canal foi usado para abordar os leads." itens={canais} modo="parte" />
-        <BarrasHorizontais
+        <Pizza titulo="Prospecção por canal" subtitulo="Quanto de cada canal foi usado para abordar os leads." itens={canais} rotuloTotal="abordagens" />
+        <Pizza
           titulo="Resultado das prospecções"
-          subtitulo="Cada etapa em % das prospecções feitas."
-          modo="funil"
+          subtitulo={`Onde parou cada uma das ${num(t.prosp)} prospecções feitas.`}
+          rotuloTotal="prospecções"
           itens={[
-            { rotulo: "Prospecções feitas", valor: t.prosp, cor: "bg-slate-500" },
-            { rotulo: "Responderam", valor: t.cont, cor: "bg-sky-500", detalhe: "contatos efetivos" },
-            { rotulo: "Agendaram reunião", valor: t.ag, cor: "bg-marca-600" },
-            { rotulo: "Compareceram", valor: t.real, cor: "bg-emerald-500" },
-            { rotulo: "No-show", valor: t.ns, cor: "bg-red-500" },
+            { rotulo: "Compareceram à reunião", valor: t.real, cor: C.verde },
+            { rotulo: "No-show", valor: t.ns, cor: C.vermelho },
+            { rotulo: "Agendaram, reunião ainda não aconteceu", valor: Math.max(0, t.ag - t.real - t.ns), cor: C.marca },
+            { rotulo: "Responderam, sem agendar", valor: Math.max(0, t.cont - t.ag), cor: C.azul },
+            { rotulo: "Não responderam", valor: Math.max(0, t.prosp - Math.max(t.cont, t.ag)), cor: C.cinza },
           ]}
         />
       </div>

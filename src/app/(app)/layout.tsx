@@ -12,7 +12,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ];
   const f = perfil.funcao;
   if (perfil.nivel_acesso === "colaborador") {
-    itens.push({ href: "/reunioes", rotulo: "Reuniões", icone: "reunioes" });
     if (f === "sdr") itens.push({ href: "/sdr", rotulo: "Meus números", icone: "sdr" });
     if (f === "closer" || f === "vendedor") itens.push({ href: "/vendas", rotulo: "Minhas vendas", icone: "vendas" });
     itens.push({ href: "/performance", rotulo: "Minhas metas", icone: "metas" });
@@ -25,7 +24,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     itens.push({ href: "/semanal", rotulo: "Gestão Semanal", icone: "semanal" });
     itens.push({ href: "/alertas", rotulo: "Alertas", icone: "alertas" });
     itens.push({ href: "/performance", rotulo: "Metas e performance", icone: "metas" });
-    itens.push({ href: "/reunioes", rotulo: "Reuniões", icone: "reunioes" });
     itens.push({ href: "/sdr", rotulo: "Painel dos SDRs", icone: "sdr" });
     itens.push({ href: "/vendas", rotulo: "Vendas", icone: "vendas" });
     itens.push({ href: "/relatorios", rotulo: "Relatórios", icone: "relatorios" });
