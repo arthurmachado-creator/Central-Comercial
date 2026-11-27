@@ -48,6 +48,8 @@ export async function salvarPresenca(_: EstadoPresenca, form: FormData): Promise
     observacoes_gestor: form.get("observacoes_gestor") ?? undefined,
   });
   if (!p.success) return { erro: p.error.issues[0].message };
+  const chegouDepois = form.get("depois_da_daily") === "1";
+  if (chegouDepois && !p.data.hora_entrada) return { erro: "Informe o horário em que a pessoa chegou." };
 
   const { data, error } = await supabase
     .from("presencas")
@@ -55,10 +57,40 @@ export async function salvarPresenca(_: EstadoPresenca, form: FormData): Promise
     .select("status")
     .single();
   if (error) return { erro: mensagemErro(error) };
+
+  // Atualiza também a lista de presença da daily do dia (Rotina do time), quando houver daily
+  const ritual = String(form.get("ritual_id") ?? "");
+  if (ehUUID(ritual)) await sincronizarDaily(supabase, ritual, p.data.data, p.data.colaborador_id, p.data.status, chegouDepois);
+
   revalidatePath("/presenca");
+  revalidatePath("/rotina");
+  revalidatePath("/semanal");
   revalidatePath("/");
   const virouAtraso = p.data.status === "presente" && data.status === "atrasado";
   return { ok: virouAtraso ? "Salvo como atrasado (entrada depois do horário + tolerância)." : "Salvo.", salvoEm: Date.now() };
+}
+
+/** Presença do dia → lista da daily: na daily = presente; chegou depois ou faltou = não veio na daily */
+async function sincronizarDaily(
+  supabase: Awaited<ReturnType<typeof exigirPerfil>>["supabase"],
+  ritualId: string,
+  data: string,
+  colaboradorId: string,
+  status: string,
+  chegouDepois: boolean,
+) {
+  const naDaily =
+    status === "folga" ? null
+      : status === "justificada" ? "justificado"
+        : status === "ausente" || chegouDepois ? "ausente"
+          : "presente";
+  if (naDaily === null) {
+    await supabase.from("ritual_presencas").delete().eq("ritual_id", ritualId).eq("data", data).eq("colaborador_id", colaboradorId);
+  } else {
+    await supabase
+      .from("ritual_presencas")
+      .upsert({ ritual_id: ritualId, data, colaborador_id: colaboradorId, status: naDaily }, { onConflict: "ritual_id,data,colaborador_id" });
+  }
 }
 
 export async function removerPresenca(colaboradorId: string, data: string): Promise<EstadoPresenca> {
@@ -81,7 +113,17 @@ export async function marcarPresentes(form: FormData) {
   await supabase
     .from("presencas")
     .upsert(ids.map((colaborador_id) => ({ colaborador_id, data, status: "presente" })), { onConflict: "colaborador_id,data", ignoreDuplicates: true });
+  const ritual = String(form.get("ritual_id") ?? "");
+  if (ehUUID(ritual))
+    await supabase
+      .from("ritual_presencas")
+      .upsert(ids.map((colaborador_id) => ({ ritual_id: ritual, data, colaborador_id, status: "presente" })), {
+        onConflict: "ritual_id,data,colaborador_id",
+        ignoreDuplicates: true,
+      });
   revalidatePath("/presenca");
+  revalidatePath("/rotina");
+  revalidatePath("/semanal");
   revalidatePath("/");
 }
 

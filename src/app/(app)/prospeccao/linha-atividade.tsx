@@ -7,7 +7,10 @@ const CAMPOS = [
   { k: "prospeccoes", l: "Prospecções" },
   { k: "ligacoes", l: "Ligações" },
   { k: "ligacoes_atendidas", l: "Atendidas" },
-  { k: "mensagens", l: "Mensagens" },
+  { k: "whatsapp", l: "WhatsApp" },
+  { k: "email", l: "E-mail" },
+  { k: "linkedin", l: "LinkedIn" },
+  { k: "mensagens", l: "Outras mensagens" },
   { k: "contatos_efetivos", l: "Contatos efetivos" },
   { k: "leads_trabalhados", l: "Leads trabalhados" },
   { k: "leads_qualificados", l: "Qualificados" },
@@ -42,7 +45,7 @@ export function LinhaAtividade({
       {atividade && <input type="hidden" name="id" value={atividade.id} />}
       <input type="hidden" name="colaborador_id" value={colaboradorId} />
       <input type="hidden" name="data" value={data} />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
         <div className="col-span-2 sm:col-span-4 xl:col-span-1">
           <label htmlFor={`cli-${p}`} className="rotulo">Cliente</label>
           <select id={`cli-${p}`} name="cliente_id" defaultValue={atividade?.cliente_id ?? ""} className="campo">

@@ -19,6 +19,7 @@ export type ValoresColaborador = {
   ativo?: boolean;
   admin_sistema?: boolean;
   operacao?: string | null;
+  meta_vendas?: number | null;
 };
 
 export function FormColaborador({
@@ -41,6 +42,8 @@ export function FormColaborador({
   const [nivel, setNivel] = useState(s("nivel_acesso") || "colaborador");
   // E-mail só para quem faz login (gestor e supervisor), ou se a pessoa já tem um cadastrado
   const mostrarEmail = nivel !== "colaborador" || Boolean(valores?.email);
+  const [funcao, setFuncao] = useState(s("funcao") || "sdr");
+  const vende = funcao === "closer" || funcao === "vendedor";
 
   return (
     <form action={acao} className="grid gap-4 sm:grid-cols-2" noValidate key={estado?.ok ?? "form"}>
@@ -59,12 +62,26 @@ export function FormColaborador({
       </div>
       <div>
         <label htmlFor="funcao" className="rotulo">Função *</label>
-        <select id="funcao" name="funcao" defaultValue={s("funcao") || "sdr"} className="campo">
+        <select id="funcao" name="funcao" value={funcao} onChange={(e) => setFuncao(e.target.value)} className="campo">
           {FUNCOES.map((f) => (
             <option key={f} value={f}>{ROTULO_FUNCAO[f]}</option>
           ))}
         </select>
       </div>
+      {vende && (
+        <div className="sm:col-span-2">
+          <label htmlFor="meta_vendas" className="rotulo">Meta de vendas por mês (R$)</label>
+          <input
+            id="meta_vendas"
+            name="meta_vendas"
+            inputMode="decimal"
+            defaultValue={valores?.meta_vendas ? String(valores.meta_vendas).replace(".", ",") : ""}
+            className="campo"
+            placeholder="Ex.: 50.000,00"
+          />
+          <p className="mt-1 text-xs text-slate-500">Vira a meta individual de faturamento da pessoa. Aparece em Vendas ao selecionar o vendedor.</p>
+        </div>
+      )}
       <div>
         <label htmlFor="cargo" className="rotulo">Cargo</label>
         <input id="cargo" name="cargo" defaultValue={s("cargo")} className="campo" placeholder="Ex.: SDR Pleno" maxLength={80} />

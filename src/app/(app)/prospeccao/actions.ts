@@ -11,7 +11,10 @@ const CAMPOS_ATIVIDADE = [
   { k: "prospeccoes", l: "Prospecções" },
   { k: "ligacoes", l: "Ligações" },
   { k: "ligacoes_atendidas", l: "Atendidas" },
-  { k: "mensagens", l: "Mensagens" },
+  { k: "whatsapp", l: "WhatsApp" },
+  { k: "email", l: "E-mail" },
+  { k: "linkedin", l: "LinkedIn" },
+  { k: "mensagens", l: "Outras mensagens" },
   { k: "contatos_efetivos", l: "Contatos efetivos" },
   { k: "leads_trabalhados", l: "Leads trabalhados" },
   { k: "leads_qualificados", l: "Leads qualificados" },
@@ -29,14 +32,14 @@ const schema = z
     colaborador_id: z.string().refine(ehUUID, "Colaborador inválido."),
     data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida."),
     cliente_id: z.string().optional().transform((v) => (v ? v : null)).refine((v) => v === null || ehUUID(v), "Cliente inválido."),
-    prospeccoes: qtd, ligacoes: qtd, ligacoes_atendidas: qtd, mensagens: qtd, contatos_efetivos: qtd, leads_trabalhados: qtd, leads_qualificados: qtd,
+    prospeccoes: qtd, ligacoes: qtd, ligacoes_atendidas: qtd, mensagens: qtd, whatsapp: qtd, email: qtd, linkedin: qtd, contatos_efetivos: qtd, leads_trabalhados: qtd, leads_qualificados: qtd,
     observacoes: z.string().trim().max(300, "Observação muito longa (máximo 300).").optional().transform((v) => (v ? v : null)),
   })
   .superRefine((d, ctx) => {
     if (d.data > somarDias(hojeISO(), 1)) ctx.addIssue({ code: "custom", message: "Não dá para lançar atividade de um dia que ainda não chegou." });
     if (d.ligacoes_atendidas > d.ligacoes) ctx.addIssue({ code: "custom", message: "Ligações atendidas não pode ser maior que ligações feitas." });
     if (d.leads_qualificados > d.leads_trabalhados) ctx.addIssue({ code: "custom", message: "Leads qualificados não pode ser maior que leads trabalhados." });
-    const total = d.prospeccoes + d.ligacoes + d.mensagens + d.contatos_efetivos + d.leads_trabalhados;
+    const total = d.prospeccoes + d.ligacoes + d.mensagens + d.whatsapp + d.email + d.linkedin + d.contatos_efetivos + d.leads_trabalhados;
     if (total === 0) ctx.addIssue({ code: "custom", message: "Preencha pelo menos um número." });
   });
 

@@ -37,6 +37,14 @@ export default async function PresencaPage({ searchParams }: { searchParams: Pro
   ]);
   const colabs = (colabsRaw ?? []) as unknown as Colab[];
   const porColab = new Map((pres ?? []).map((p) => [p.colaborador_id, p as NonNullable<RegistroPresenca>]));
+  // Daily do dia: o primeiro encontro ativo da Rotina do time neste dia da semana
+  const diaSemana = ((parseISO(data).getDay() + 6) % 7) + 1;
+  const { data: ritual } = await supabase.from("rituais").select("id, titulo, hora").eq("ativo", true).eq("dia_semana", diaSemana).order("hora").limit(1).maybeSingle();
+  const { data: naDaily } = ritual
+    ? await supabase.from("ritual_presencas").select("colaborador_id, status").eq("ritual_id", ritual.id).eq("data", data)
+    : { data: [] as { colaborador_id: string; status: string }[] };
+  const statusDaily = new Map((naDaily ?? []).map((r) => [r.colaborador_id, r.status]));
+  const nomeDaily = ritual ? `${ritual.titulo} das ${String(ritual.hora).slice(0, 5)}` : null;
   const conta = (s: string) => colabs.filter((c) => porColab.get(c.id)?.status === s).length;
   const semRegistro = colabs.filter((c) => !porColab.has(c.id));
   const tituloData = parseISO(data).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
@@ -45,7 +53,7 @@ export default async function PresencaPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <Cabecalho
-        titulo="Chamada do dia"
+        titulo="Presença"
         descricao={tituloData.charAt(0).toUpperCase() + tituloData.slice(1)}
         acoes={<Link href="/presenca/relatorio" className="botao-secundario">Relatório de presença</Link>}
       />
@@ -90,8 +98,9 @@ export default async function PresencaPage({ searchParams }: { searchParams: Pro
         {semRegistro.length > 0 ? (
           <form action={marcarPresentes}>
             <input type="hidden" name="data" value={data} />
+            {ritual && <input type="hidden" name="ritual_id" value={ritual.id} />}
             {semRegistro.map((c) => <input key={c.id} type="hidden" name="ids" value={c.id} />)}
-            <button className="botao-primario">Marcar os {semRegistro.length} sem registro como presentes</button>
+            <button className="botao-primario">Marcar os {semRegistro.length} sem registro como presentes{ritual ? " na daily" : ""}</button>
           </form>
         ) : (
           <p className="text-sm font-medium text-emerald-700">Todos com presença registrada neste dia.</p>
@@ -116,6 +125,9 @@ export default async function PresencaPage({ searchParams }: { searchParams: Pro
               colaborador={{ id: c.id, nome: c.nome_completo, detalhe: `${ROTULO_FUNCAO[c.funcao]}${c.equipe ? " · " + c.equipe.nome : ""}` }}
               data={data}
               registro={porColab.get(c.id) ?? null}
+              ritualId={ritual?.id ?? null}
+              nomeDaily={nomeDaily}
+              statusDaily={statusDaily.get(c.id) ?? null}
             />
           ))}
         </div>

@@ -6,7 +6,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigirGestor } from "@/lib/sessao";
 import { FUNCOES, NIVEIS } from "@/lib/rotulos";
-import { mensagemErro } from "@/lib/formato";
+import { lerMoeda, mensagemErro } from "@/lib/formato";
+import { salvarMetaIndividual } from "@/app/(app)/metas/painel-actions";
 
 export type EstadoForm = { erro?: string; ok?: string; campos?: Record<string, string> } | undefined;
 
@@ -62,16 +63,28 @@ export async function salvarColaborador(_: EstadoForm, form: FormData): Promise<
   if (dados.nivel_acesso !== "colaborador" && !("email" in dados && dados.email))
     return { erro: "Gestores e supervisores precisam de e-mail para entrar no sistema.", campos };
   if (id && dados.supervisor_id === id) return { erro: "A pessoa não pode ser supervisora de si mesma.", campos };
+  // Meta mensal de vendas (só para closer e vendedor)
+  const metaTexto = String(form.get("meta_vendas") ?? "").trim();
+  const vende = dados.funcao === "closer" || dados.funcao === "vendedor";
+  if (vende && metaTexto) {
+    const v = lerMoeda(metaTexto);
+    if (v === null || !Number.isFinite(v) || v <= 0) return { erro: "Meta de vendas inválida. Use, por exemplo, 50.000,00.", campos };
+  }
 
   if (id) {
     const { error } = await supabase.from("colaboradores").update(dados).eq("id", id);
     if (error) return { erro: mensagemErro(error), campos };
+    if (vende && metaTexto) {
+      const r = await salvarMetaIndividual(id, "faturamento", metaTexto);
+      if (r?.erro) return { erro: `Cadastro salvo, mas a meta não: ${r.erro}`, campos };
+    }
     revalidatePath("/equipe");
     revalidatePath(`/equipe/${id}`);
     return { ok: "Alterações salvas." };
   }
   const { data, error } = await supabase.from("colaboradores").insert(dados).select("id").single();
   if (error) return { erro: mensagemErro(error), campos };
+  if (vende && metaTexto) await salvarMetaIndividual(data.id, "faturamento", metaTexto);
   revalidatePath("/equipe");
   redirect(`/equipe/${data.id}?criado=1`);
 }

@@ -10,7 +10,7 @@ import {
 import { CartoesSemana, type Contexto, type DadosDia } from "./cartoes-semana";
 import { RegistroDia, type Dia } from "./registro-dia";
 import { CopiarRelatorio } from "./copiar";
-import { CarrosselDia } from "./carrossel-dia";
+import { CarrosselDia, type DailyDia, type ResumoSemana } from "./carrossel-dia";
 import { FormDecisao, AcoesDecisao } from "./decisoes";
 
 export const metadata = { title: "Gestão Semanal" };
@@ -203,6 +203,51 @@ export default async function SemanalPage({ searchParams }: { searchParams: Prom
     return { data, rotulo: `${DIAS_CURTOS[d]} ${fmtDiaMes(data)}`, observacao: o?.texto ?? null, autor: o?.registrado_por ? nome.get(o.registrado_por) ?? null : null };
   });
 
+  // ---- Daily de cada dia (lista de presença) e resumo da sexta ----
+  let dailyPorDia: Record<number, DailyDia> = {};
+  let resumoSemana: ResumoSemana | null = null;
+  if (abaFinal === "dia") {
+    const [{ data: rituais }, { data: membrosLista }] = await Promise.all([
+      supabase.from("rituais").select("id, dia_semana, titulo, hora").eq("ativo", true).lte("dia_semana", 5).order("hora"),
+      supabase.from("colaboradores").select("id, nome_completo, funcao").eq("ativo", true).eq("equipe_id", equipe.id).neq("funcao", "gestor").order("nome_completo"),
+    ]);
+    const primeiroDoDia = new Map<number, { id: string; titulo: string; hora: string }>();
+    (rituais ?? []).forEach((r) => { if (!primeiroDoDia.has(r.dia_semana)) primeiroDoDia.set(r.dia_semana, r); });
+    const ids = [...primeiroDoDia.values()].map((r) => r.id);
+    const { data: presDaily } = ids.length
+      ? await supabase.from("ritual_presencas").select("ritual_id, data, colaborador_id, status").in("ritual_id", ids).gte("data", segunda).lte("data", sexta)
+      : { data: [] as { ritual_id: string; data: string; colaborador_id: string; status: string }[] };
+    const marcado = new Map((presDaily ?? []).map((p) => [`${p.ritual_id}|${p.data}|${p.colaborador_id}`, p.status]));
+    dailyPorDia = Object.fromEntries(
+      [1, 2, 3, 4, 5].flatMap((d) => {
+        const r = primeiroDoDia.get(d);
+        if (!r) return [];
+        const data = dataDoDia(segunda, d);
+        return [[d, {
+          ritualId: r.id,
+          nome: `${r.titulo} das ${String(r.hora).slice(0, 5)}`,
+          data,
+          pessoas: ((membrosLista ?? []) as { id: string; nome_completo: string; funcao: string }[]).map((m) => ({
+            id: m.id, nome: m.nome_completo, status: (marcado.get(`${r.id}|${data}|${m.id}`) as DailyDia["pessoas"][number]["status"]) ?? null,
+          })),
+        }]];
+      }),
+    );
+    resumoSemana = {
+      metas: ((comMeta ?? []) as { colaborador_id: string; nome: string; metrica: string; realizado: number; meta: number; atingimento: number; semaforo: string }[])
+        .map((m) => ({ nome: m.nome, metrica: m.metrica, realizado: Number(m.realizado), meta: Number(m.meta), atingimento: Number(m.atingimento), semaforo: m.semaforo }))
+        .sort((a, b) => a.nome.localeCompare(b.nome)),
+      numeros: [
+        ["Prospecções", num(r.prospeccoes)],
+        ["Reuniões agendadas", num(r.reunioes_agendadas)],
+        ["Reuniões realizadas", num(r.reunioes_realizadas)],
+        ["No-show", num(r.no_show)],
+        ["Vendas", num(r.vendas)],
+        ["Faturamento", moeda(r.faturamento)],
+      ],
+    };
+  }
+
   // Relatório da semana em texto (para colar no WhatsApp ou e-mail)
   const relatorio = [
     `GESTÃO SEMANAL · ${equipe.nome}`,
@@ -335,11 +380,13 @@ export default async function SemanalPage({ searchParams }: { searchParams: Prom
                 semana={segunda}
                 podeGerir={podeGerir}
                 admin={perfil.admin_sistema}
+                daily={dailyPorDia}
+                resumo={resumoSemana}
               />
               <section className="cartao p-4">
                 <h2 className="mb-2 text-lg font-bold">Checklist do dia</h2>
                 <ul className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                  <li><Link href="/presenca" className="font-semibold underline hover:text-marca-600">Fazer a chamada do dia</Link> <span className="block text-slate-500">presença, atrasos e faltas</span></li>
+                  <li><Link href="/presenca" className="font-semibold underline hover:text-marca-600">Marcar a presença do dia</Link> <span className="block text-slate-500">presença, atrasos e faltas</span></li>
                   <li><Link href="/rotina" className="font-semibold underline hover:text-marca-600">Encontro da rotina</Link> <span className="block text-slate-500">lista de presença da daily ou do treinamento</span></li>
                   <li><Link href="/reunioes?periodo=dia" className="font-semibold underline hover:text-marca-600">Reuniões de hoje</Link> <span className="block text-slate-500">confirmar e atualizar o status</span></li>
                   <li><Link href="/alertas" className="font-semibold underline hover:text-marca-600">Alertas</Link> <span className="block text-slate-500">o que precisa de ação hoje</span></li>

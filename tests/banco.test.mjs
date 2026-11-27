@@ -46,6 +46,8 @@ await db.exec(migracao("0008_gestao_semanal.sql"));
 await db.exec(migracao("0008_gestao_semanal.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0009_operacao_colaborador.sql"));
 await db.exec(migracao("0009_operacao_colaborador.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0010_canais_metas_painel.sql"));
+await db.exec(migracao("0010_canais_metas_painel.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -341,6 +343,18 @@ espera(porOp.length === 1 && porOp[0].nome_completo === "Saulo SDR", "gestor def
 await deveFalhar("operação com mais de 120 caracteres é recusada", () => como(uGestor, () => q("update colaboradores set operacao = repeat('x', 121) where id = $1", [ids.sdr1])), "colaboradores_operacao_tamanho");
 const supOp = await como(uSup, () => q("update colaboradores set operacao = 'Outra' where id = $1 returning id", [ids.sdr1]));
 espera(supOp.length === 0, "supervisor não muda a operação (só o gestor edita cadastros)");
+
+console.log("\n17. Canais de prospecção e metas do painel");
+await como(uSdr1, () => q("insert into atividades_diarias (colaborador_id, data, prospeccoes, ligacoes, whatsapp, email, linkedin) values ($1, '2026-11-25', 50, 20, 15, 10, 5)", [ids.sdr1]));
+const [can] = await q("select whatsapp, email, linkedin from atividades_diarias where colaborador_id = $1 and data = '2026-11-25'", [ids.sdr1]);
+espera(can.whatsapp === 15 && can.email === 10 && can.linkedin === 5, "SDR lança prospecção por canal (WhatsApp, e-mail, LinkedIn)");
+await deveFalhar("canal com número negativo é recusado", () => como(uSdr1, () => q("update atividades_diarias set whatsapp = -1 where colaborador_id = $1 and data = '2026-11-25'", [ids.sdr1])), "atividades_canais_positivos");
+await como(uGestor, () => q("insert into metas_painel (chave, valor) values ('sdr_reunioes_feitas', 60) on conflict (chave) do update set valor = excluded.valor"));
+const [mpv] = await q("select valor, atualizado_por from metas_painel where chave = 'sdr_reunioes_feitas'");
+espera(Number(mpv.valor) === 60 && mpv.atualizado_por === g.id, "gestor define a meta do time no painel (e fica registrado quem)");
+const supMp = await como(uSup, () => q("update metas_painel set valor = 1 returning chave"));
+espera(supMp.length === 0, "supervisor não muda a meta do time");
+await deveFalhar("chave de meta do painel inválida é recusada", () => como(uGestor, () => q("insert into metas_painel (chave, valor) values ('qualquer', 1)")), "check");
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

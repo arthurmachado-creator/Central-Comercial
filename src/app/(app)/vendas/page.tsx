@@ -6,6 +6,10 @@ import { FiltroPeriodo, corSemaforo } from "@/components/filtro-periodo";
 import { dataBR, ehDataISO, ehUUID, hojeISO, intervalo, moeda, num, pct, type Periodo } from "@/lib/formato";
 import { ROTULO_FUNCAO, ROTULO_RESULTADO, type Funcao } from "@/lib/rotulos";
 import { diretorio } from "@/lib/pessoas";
+import { MetaBarra } from "@/components/meta-barra";
+import { BarrasHorizontais, ColunasPorDia } from "@/components/graficos";
+import { metaDoPeriodo } from "@/lib/metas-painel";
+import { somarDias, timestampBR, dataDoTimestamp, parseISO } from "@/lib/formato";
 
 export const metadata = { title: "Vendas" };
 
@@ -27,12 +31,57 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
   const [{ data: raw, error }, { data: motivosRaw }, { data: negociacoes }, { data: equipes }, time] = await Promise.all([
     supabase.rpc("desempenho_vendas", { p_inicio: inicio, p_fim: fim, p_equipe: equipe || null }),
     supabase.rpc("motivos_perda_resumo", { p_inicio: inicio, p_fim: fim, p_equipe: equipe || null }),
-    supabase.from("reunioes").select("id, lead_nome, empresa, resultado, valor, data_hora, closer_id").in("resultado", ["em_negociacao", "proposta_enviada"]).order("data_hora", { ascending: false }).limit(15),
+    supabase.from("reunioes").select("id, lead_nome, empresa, resultado, valor, data_hora, closer_id").in("resultado", ["em_negociacao", "proposta_enviada"]).order("data_hora", { ascending: false }).limit(80),
     lider ? supabase.from("equipes").select("id, nome").eq("ativo", true).order("nome") : Promise.resolve({ data: [] }),
     diretorio(supabase),
   ]);
-  const linhas = ((raw ?? []) as Linha[]).sort((a, b) => Number(b.faturamento) - Number(a.faturamento) || b.vendas - a.vendas);
-  const motivos = (motivosRaw ?? []) as { motivo: string; quantidade: number }[];
+  const todos = ((raw ?? []) as Linha[]).sort((a, b) => Number(b.faturamento) - Number(a.faturamento) || b.vendas - a.vendas);
+  // Vendedor escolhido no filtro (closer/vendedor vê sempre o próprio)
+  const pessoa = lider ? (ehUUID(sp.pessoa) && todos.some((l) => l.colaborador_id === sp.pessoa) ? sp.pessoa! : "") : perfil.id;
+  const linhas = pessoa ? todos.filter((l) => l.colaborador_id === pessoa) : todos;
+  const idsVend = linhas.map((l) => l.colaborador_id);
+  const hoje = hojeISO();
+  const fimCalc = fim > hoje && inicio <= hoje ? hoje : fim;
+  const nenhum = ["00000000-0000-0000-0000-000000000000"];
+
+  // Reuniões do período dos vendedores do filtro (para gráficos e motivos individuais)
+  const [{ data: reunRaw }, { data: motivosTab }, { data: metaTime }, { data: metaInd }, { data: metaIndPeriodo }] = await Promise.all([
+    supabase
+      .from("reunioes")
+      .select("data_hora, status, resultado, valor, proposta_enviada, motivo_perda_id, closer_id")
+      .in("closer_id", idsVend.length ? idsVend : nenhum)
+      .gte("data_hora", timestampBR(inicio, "00:00"))
+      .lt("data_hora", timestampBR(somarDias(fim, 1), "00:00")),
+    supabase.from("motivos_perda").select("id, nome"),
+    supabase.from("metas_painel").select("valor").eq("chave", "vendas_faturamento").maybeSingle(),
+    pessoa
+      ? supabase.from("metas").select("valor, vigencia_fim").eq("escopo", "individual").eq("colaborador_id", pessoa).eq("metrica", "faturamento").eq("periodo", "mensal").lte("vigencia_inicio", hoje).order("vigencia_inicio", { ascending: false }).limit(1).maybeSingle()
+      : Promise.resolve({ data: null }),
+    pessoa ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "faturamento", p_inicio: inicio, p_fim: fimCalc }) : Promise.resolve({ data: null }),
+  ]);
+  const reun = (reunRaw ?? []) as { data_hora: string; status: string; resultado: string; valor: number | null; proposta_enviada: boolean; motivo_perda_id: string | null; closer_id: string }[];
+  const nomeMotivo = new Map(((motivosTab ?? []) as { id: string; nome: string }[]).map((m) => [m.id, m.nome]));
+  const motivosPessoa = new Map<string, number>();
+  reun.filter((r) => r.resultado === "perdida").forEach((r) => {
+    const n = r.motivo_perda_id ? nomeMotivo.get(r.motivo_perda_id) ?? "Sem motivo" : "Sem motivo";
+    motivosPessoa.set(n, (motivosPessoa.get(n) ?? 0) + 1);
+  });
+  const motivos = pessoa
+    ? [...motivosPessoa.entries()].map(([motivo, quantidade]) => ({ motivo, quantidade })).sort((a, b) => b.quantidade - a.quantidade)
+    : ((motivosRaw ?? []) as { motivo: string; quantidade: number }[]);
+
+  const diasPeriodo: string[] = [];
+  for (let d = inicio; d <= fim; d = somarDias(d, 1)) { const g = parseISO(d).getDay(); if (g !== 0 && g !== 6) diasPeriodo.push(d); }
+  const porDia = new Map(diasPeriodo.map((d) => [d, { fat: 0, vendas: 0 }]));
+  reun.filter((r) => r.resultado === "venda").forEach((r) => {
+    const x = porDia.get(dataDoTimestamp(r.data_hora));
+    if (x) { x.fat += Number(r.valor ?? 0); x.vendas++; }
+  });
+
+  const metaMensalInd = metaInd && (!metaInd.vigencia_fim || metaInd.vigencia_fim >= hoje) ? Number(metaInd.valor) : null;
+  const metaMensal = pessoa ? metaMensalInd : metaTime ? Number(metaTime.valor) : null;
+  const metaPeriodo = pessoa ? (metaIndPeriodo != null ? Number(metaIndPeriodo) : null) : metaDoPeriodo(metaMensal, inicio, fimCalc);
+  const nomePessoa = pessoa ? todos.find((l) => l.colaborador_id === pessoa)?.nome ?? "" : "";
   const maxMotivo = Math.max(1, ...motivos.map((m) => Number(m.quantidade)));
   const nome = new Map(time.map((t) => [t.id, t.nome]));
   const soma = (k: keyof Linha) => linhas.reduce((a, l) => a + Number(l[k] ?? 0), 0);
@@ -46,7 +95,38 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <Cabecalho titulo={lider ? "Vendas" : "Minhas vendas"} descricao={rotulo.charAt(0).toUpperCase() + rotulo.slice(1)} acoes={<Link href="/reunioes" className="botao-secundario">Agenda de reuniões</Link>} />
-      <FiltroPeriodo caminho="/vendas" periodo={periodo} data={data} equipe={equipe} equipes={lider ? equipes ?? [] : undefined} />
+      <FiltroPeriodo caminho="/vendas" periodo={periodo} data={data} equipe={equipe} equipes={lider ? equipes ?? [] : undefined} pessoa={lider ? pessoa : undefined} pessoas={lider ? todos.map((l) => ({ id: l.colaborador_id, nome: l.nome })).sort((a, b) => a.nome.localeCompare(b.nome)) : undefined} />
+      <MetaBarra
+        key={pessoa || "time"}
+        titulo={pessoa ? `Faturamento · ${nomePessoa}` : "Faturamento do time"}
+        explicacao={`Soma das vendas fechadas no período.${fimCalc !== fim ? " Meta proporcional até hoje." : ""}`}
+        realizado={t.fat}
+        metaPeriodo={metaPeriodo}
+        metaMensal={metaMensal}
+        moeda
+        editavel={perfil.nivel_acesso === "gestor"}
+        alvo={pessoa ? { tipo: "individual", colaboradorId: pessoa, metrica: "faturamento" } : { tipo: "time", chave: "vendas_faturamento" }}
+      />
+      <div className="mb-6 grid gap-4 lg:grid-cols-2">
+        <ColunasPorDia
+          titulo="Faturamento por dia"
+          moeda
+          series={[{ nome: "Faturamento", cor: "bg-marca-600" }]}
+          dias={diasPeriodo.map((d) => ({ rotulo: `${d.slice(8)}/${d.slice(5, 7)}`, valores: [porDia.get(d)!.fat] }))}
+        />
+        <BarrasHorizontais
+          titulo="Das reuniões às vendas"
+          subtitulo="Cada etapa em % das reuniões recebidas."
+          modo="funil"
+          itens={[
+            { rotulo: "Reuniões recebidas", valor: t.rec, cor: "bg-slate-500" },
+            { rotulo: "Realizadas", valor: t.real, cor: "bg-sky-500" },
+            { rotulo: "Propostas enviadas", valor: t.prop, cor: "bg-marca-600" },
+            { rotulo: "Vendas fechadas", valor: t.ven, cor: "bg-emerald-500" },
+            { rotulo: "Vendas perdidas", valor: t.perd, cor: "bg-red-500" },
+          ]}
+        />
+      </div>
       {error && <div className="mb-4"><Aviso tipo="erro">Não foi possível calcular. Confira se o arquivo 0005 do banco foi rodado no Supabase.</Aviso></div>}
 
       <section className="mb-6 grid gap-4 lg:grid-cols-[1fr_3fr]">
@@ -137,11 +217,11 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
         </section>
         <section className="cartao overflow-hidden">
           <h2 className="px-5 pt-5 font-display text-xl uppercase tracking-wide">Negociações abertas</h2>
-          {(negociacoes ?? []).length === 0 ? (
+          {(negociacoes ?? []).filter((n) => !pessoa || n.closer_id === pessoa).length === 0 ? (
             <p className="p-5 text-sm text-slate-500">Nenhuma negociação ou proposta em aberto.</p>
           ) : (
             <ul className="mt-2 divide-y divide-slate-200">
-              {(negociacoes ?? []).map((n) => (
+              {(negociacoes ?? []).filter((n) => !pessoa || n.closer_id === pessoa).map((n) => (
                 <li key={n.id}>
                   <Link href={`/reunioes/${n.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-slate-50">
                     <span className="min-w-0">

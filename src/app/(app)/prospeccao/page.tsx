@@ -27,7 +27,7 @@ export default async function ProspeccaoPage({ searchParams }: { searchParams: P
   const ids = pessoas.map((p) => p.id);
   const [{ data: ativRaw }, { data: clientes }, { data: reun }, { data: equipes }, metas] = await Promise.all([
     ids.length
-      ? supabase.from("atividades_diarias").select("id, colaborador_id, cliente_id, observacoes, prospeccoes, ligacoes, ligacoes_atendidas, mensagens, contatos_efetivos, leads_trabalhados, leads_qualificados").eq("data", data).in("colaborador_id", ids).order("criado_em")
+      ? supabase.from("atividades_diarias").select("id, colaborador_id, cliente_id, observacoes, prospeccoes, ligacoes, ligacoes_atendidas, mensagens, whatsapp, email, linkedin, contatos_efetivos, leads_trabalhados, leads_qualificados").eq("data", data).in("colaborador_id", ids).order("criado_em")
       : Promise.resolve({ data: [] }),
     supabase.from("clientes").select("id, nome").eq("ativo", true).order("nome"),
     ids.length ? supabase.from("reunioes").select("sdr_id").eq("agendada_em", data).is("reuniao_origem_id", null).in("sdr_id", ids) : Promise.resolve({ data: [] }),

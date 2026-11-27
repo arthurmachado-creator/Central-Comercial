@@ -69,7 +69,7 @@ export default async function RelatorioPresencaPage({ searchParams }: { searchPa
       <Cabecalho
         titulo={lider ? "Relatório de presença" : "Minha presença"}
         descricao={`${nomeMes(mes)} · ${diasPassados.length} dia(s) úteis até hoje`}
-        acoes={lider && <Link href="/presenca" className="botao-secundario">Chamada do dia</Link>}
+        acoes={lider && <Link href="/presenca" className="botao-secundario">Presença</Link>}
       />
 
       <form method="get" className="cartao mb-4 flex flex-wrap items-end gap-3 p-4">
