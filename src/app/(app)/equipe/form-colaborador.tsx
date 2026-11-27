@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { salvarColaborador, type EstadoForm } from "./actions";
 import { Aviso } from "@/components/aviso";
 import { FUNCOES, NIVEIS, ROTULO_FUNCAO, ROTULO_NIVEL } from "@/lib/rotulos";
@@ -18,6 +18,7 @@ export type ValoresColaborador = {
   supervisor_id?: string | null;
   ativo?: boolean;
   admin_sistema?: boolean;
+  operacao?: string | null;
 };
 
 export function FormColaborador({
@@ -25,16 +26,21 @@ export function FormColaborador({
   equipes,
   supervisores,
   podeDefinirAdmin = false,
+  operacoes = [],
 }: {
   valores?: ValoresColaborador;
   equipes: { id: string; nome: string }[];
   supervisores: { id: string; nome_completo: string }[];
   podeDefinirAdmin?: boolean;
+  operacoes?: string[];
 }) {
   const [estado, acao, pendente] = useActionState<EstadoForm, FormData>(salvarColaborador, undefined);
   const v = { ...valores, ...(estado?.campos ?? {}) } as Record<string, string | boolean | null | undefined>;
   const s = (k: string) => (v[k] == null ? "" : String(v[k]));
   const novo = !valores?.id;
+  const [nivel, setNivel] = useState(s("nivel_acesso") || "colaborador");
+  // E-mail só para quem faz login (gestor e supervisor), ou se a pessoa já tem um cadastrado
+  const mostrarEmail = nivel !== "colaborador" || Boolean(valores?.email);
 
   return (
     <form action={acao} className="grid gap-4 sm:grid-cols-2" noValidate key={estado?.ok ?? "form"}>
@@ -43,14 +49,13 @@ export function FormColaborador({
         <label htmlFor="nome_completo" className="rotulo">Nome completo *</label>
         <input id="nome_completo" name="nome_completo" defaultValue={s("nome_completo")} required minLength={3} maxLength={120} className="campo" />
       </div>
-      <div>
-        <label htmlFor="email" className="rotulo">E-mail de acesso</label>
-        <input id="email" name="email" type="email" defaultValue={s("email")} className="campo" placeholder="nome@empresa.com.br" />
-        <p className="mt-1 text-xs text-slate-500">Com e-mail, a pessoa cria a senha em “Primeiro acesso”.</p>
-      </div>
-      <div>
-        <label htmlFor="telefone" className="rotulo">Telefone</label>
-        <input id="telefone" name="telefone" defaultValue={s("telefone")} className="campo" maxLength={30} />
+      <div className="sm:col-span-2">
+        <label htmlFor="operacao" className="rotulo">Operação</label>
+        <input id="operacao" name="operacao" list="lista-operacoes" defaultValue={s("operacao")} maxLength={120} className="campo" placeholder="Ex.: Cliente Alfa, Inbound, Expansão Sul" />
+        <datalist id="lista-operacoes">
+          {operacoes.map((o) => <option key={o} value={o} />)}
+        </datalist>
+        <p className="mt-1 text-xs text-slate-500">Texto livre. Ao digitar, aparecem as operações que já existem.</p>
       </div>
       <div>
         <label htmlFor="funcao" className="rotulo">Função *</label>
@@ -66,12 +71,19 @@ export function FormColaborador({
       </div>
       <div>
         <label htmlFor="nivel_acesso" className="rotulo">Nível de acesso *</label>
-        <select id="nivel_acesso" name="nivel_acesso" defaultValue={s("nivel_acesso") || "colaborador"} className="campo">
+        <select id="nivel_acesso" name="nivel_acesso" value={nivel} onChange={(e) => setNivel(e.target.value)} className="campo">
           {NIVEIS.map((n) => (
             <option key={n} value={n}>{ROTULO_NIVEL[n]}</option>
           ))}
         </select>
       </div>
+      {mostrarEmail && (
+        <div className="sm:col-span-2">
+          <label htmlFor="email" className="rotulo">E-mail de acesso{nivel !== "colaborador" ? " *" : ""}</label>
+          <input id="email" name="email" type="email" defaultValue={s("email")} className="campo" placeholder="nome@empresa.com.br" />
+          <p className="mt-1 text-xs text-slate-500">Gestores e supervisores entram no sistema com este e-mail: a pessoa cria a senha em “Primeiro acesso”.</p>
+        </div>
+      )}
       <div>
         <label htmlFor="data_admissao" className="rotulo">Data de admissão</label>
         <input id="data_admissao" name="data_admissao" type="date" defaultValue={s("data_admissao")} className="campo" />

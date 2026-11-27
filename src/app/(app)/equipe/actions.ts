@@ -26,7 +26,7 @@ const colaboradorSchema = z.object({
     .optional()
     .transform((v) => (v ? v : null))
     .refine((v) => v === null || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), "E-mail inválido."),
-  telefone: z.string().trim().max(30, "Telefone muito longo.").optional().transform((v) => (v ? v : null)),
+  operacao: z.string().trim().max(120, "Operação muito longa (máximo 120 caracteres).").optional().transform((v) => (v ? v : null)),
   cargo: z.string().trim().max(80, "Cargo muito longo.").optional().transform((v) => (v ? v : null)),
   funcao: z.enum(FUNCOES, { error: "Escolha a função." }),
   nivel_acesso: z.enum(NIVEIS, { error: "Escolha o nível de acesso." }),
@@ -43,7 +43,7 @@ const colaboradorSchema = z.object({
 export async function salvarColaborador(_: EstadoForm, form: FormData): Promise<EstadoForm> {
   const { supabase, perfil } = await exigirGestor();
   const bruto = Object.fromEntries(
-    ["id", "nome_completo", "email", "telefone", "cargo", "funcao", "nivel_acesso", "data_admissao", "equipe_id", "supervisor_id", "ativo"].map((k) => [
+    ["id", "nome_completo", "email", "operacao", "cargo", "funcao", "nivel_acesso", "data_admissao", "equipe_id", "supervisor_id", "ativo"].map((k) => [
       k,
       (form.get(k) as string | null) ?? undefined,
     ]),
@@ -52,12 +52,14 @@ export async function salvarColaborador(_: EstadoForm, form: FormData): Promise<
   const p = colaboradorSchema.safeParse(bruto);
   if (!p.success) return { erro: p.error.issues[0].message, campos };
 
-  const { id, ...base } = p.data;
+  const { id, email, ...resto } = p.data;
+  // O e-mail só vai para o banco quando o campo está na tela (gestor/supervisor ou quem já tem e-mail)
+  const base = form.has("email") ? { ...resto, email } : resto;
   // Só o administrador do sistema vê e muda a caixa "Administrador do sistema"
   const dados = perfil.admin_sistema && form.has("admin_presente") ? { ...base, admin_sistema: form.get("admin_sistema") === "on" } : base;
   if ("admin_sistema" in dados && id === perfil.id && !dados.admin_sistema)
     return { erro: "Você não pode tirar o próprio acesso de administrador.", campos };
-  if (dados.nivel_acesso !== "colaborador" && !dados.email)
+  if (dados.nivel_acesso !== "colaborador" && !("email" in dados && dados.email))
     return { erro: "Gestores e supervisores precisam de e-mail para entrar no sistema.", campos };
   if (id && dados.supervisor_id === id) return { erro: "A pessoa não pode ser supervisora de si mesma.", campos };
 

@@ -44,6 +44,8 @@ await db.exec(migracao("0007_gestao_lider.sql"));
 await db.exec(migracao("0007_gestao_lider.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0008_gestao_semanal.sql"));
 await db.exec(migracao("0008_gestao_semanal.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0009_operacao_colaborador.sql"));
+await db.exec(migracao("0009_operacao_colaborador.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -331,6 +333,14 @@ const [dec] = await q("select criado_por, status from decisoes");
 espera(dec.criado_por === ids.sup && dec.status === "aberta", "decisão registrada como aberta, com autor");
 const supVeB = await como(uSup, () => q("select count(*)::int n from ritos_registro where equipe_id = $1", [ids.eB]));
 espera(supVeB[0].n === 0, "supervisor não vê a semana de outra equipe");
+
+console.log("\n16. Operação do colaborador");
+await como(uGestor, () => q("update colaboradores set operacao = 'Cliente Alfa' where id = $1", [ids.sdr1]));
+const porOp = await como(uGestor, () => q("select nome_completo from colaboradores where operacao ilike '%alfa%'"));
+espera(porOp.length === 1 && porOp[0].nome_completo === "Saulo SDR", "gestor define a operação e encontra a pessoa por ela");
+await deveFalhar("operação com mais de 120 caracteres é recusada", () => como(uGestor, () => q("update colaboradores set operacao = repeat('x', 121) where id = $1", [ids.sdr1])), "colaboradores_operacao_tamanho");
+const supOp = await como(uSup, () => q("update colaboradores set operacao = 'Outra' where id = $1 returning id", [ids.sdr1]));
+espera(supOp.length === 0, "supervisor não muda a operação (só o gestor edita cadastros)");
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

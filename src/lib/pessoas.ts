@@ -29,3 +29,10 @@ export async function pessoasVisiveis(supabase: SupabaseClient): Promise<{ id: s
   const { data } = await supabase.from("colaboradores").select("id, nome_completo").eq("ativo", true).order("nome_completo");
   return (data ?? []).map((c) => ({ id: c.id, nome: c.nome_completo }));
 }
+
+/** Operações já usadas nos cadastros (para sugerir no campo Operação) */
+export async function listarOperacoes(supabase: SupabaseClient): Promise<string[]> {
+  const { data, error } = await supabase.from("colaboradores").select("operacao").not("operacao", "is", null);
+  if (error) return [];
+  return [...new Set(((data ?? []) as { operacao: string }[]).map((o) => o.operacao.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}

@@ -4,6 +4,7 @@ import { exigirPerfil, ehLider } from "@/lib/sessao";
 import { Cabecalho } from "@/components/cabecalho";
 import { Aviso } from "@/components/aviso";
 import { FormColaborador } from "../form-colaborador";
+import { listarOperacoes } from "@/lib/pessoas";
 import { AcoesColaborador } from "./acoes";
 import { dataBR, hojeISO, intervalo, moeda, num, pct } from "@/lib/formato";
 import { ROTULO_FUNCAO, ROTULO_NIVEL_CURTO, ROTULO_PRESENCA, ROTULO_REGISTRO, type Funcao, type Nivel } from "@/lib/rotulos";
@@ -78,6 +79,7 @@ export default async function ColaboradorPage({ params, searchParams }: { params
                 equipes={(equipes.data ?? []) as { id: string; nome: string }[]}
                 supervisores={(supervisores.data ?? []) as { id: string; nome_completo: string }[]}
                 podeDefinirAdmin={perfil.admin_sistema}
+                operacoes={await listarOperacoes(supabase)}
               />
               <hr className="my-6 border-slate-200" />
               <AcoesColaborador id={c.id} ativo={c.ativo} proprio={c.id === perfil.id} temLogin={Boolean(c.user_id && c.email)} />

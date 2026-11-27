@@ -10,7 +10,7 @@ export const metadata = { title: "Admin" };
 
 type Linha = {
   id: string; nome_completo: string; email: string | null; cargo: string | null; funcao: Funcao; nivel_acesso: Nivel;
-  data_admissao: string | null; ativo: boolean; user_id: string | null; admin_sistema?: boolean;
+  data_admissao: string | null; ativo: boolean; user_id: string | null; admin_sistema?: boolean; operacao?: string | null;
   equipe: { nome: string } | null; supervisor: { nome_completo: string } | null;
 };
 
@@ -22,18 +22,32 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
   const funcao = FUNCOES.includes(sp.funcao as Funcao) ? (sp.funcao as Funcao) : "";
   const status = sp.status === "inativos" || sp.status === "todos" ? sp.status : "ativos";
   const equipe = /^[0-9a-f-]{36}$/i.test(sp.equipe ?? "") ? sp.equipe! : "";
+  const operacao = (sp.op ?? "").trim().slice(0, 120);
+  // Só letras, números, espaço e pontuação simples entram no filtro (vírgula e parênteses quebram a busca)
+  const termo = busca.replace(/[%_,()*\\]/g, " ").trim();
 
-  let q = supabase
-    .from("colaboradores")
-    .select("id, nome_completo, email, cargo, funcao, nivel_acesso, data_admissao, ativo, user_id, admin_sistema, equipe:equipe_id(nome), supervisor:supervisor_id(nome_completo)")
-    .order("nome_completo");
-  if (busca) q = q.ilike("nome_completo", `%${busca.replace(/[%_]/g, "")}%`);
-  if (funcao) q = q.eq("funcao", funcao);
-  if (equipe) q = q.eq("equipe_id", equipe);
-  if (status === "ativos") q = q.eq("ativo", true);
-  if (status === "inativos") q = q.eq("ativo", false);
+  const consulta = (comOperacao: boolean) => {
+    let q = supabase
+      .from("colaboradores")
+      .select(`id, nome_completo, email, cargo, funcao, nivel_acesso, data_admissao, ativo, user_id, admin_sistema, ${comOperacao ? "operacao, " : ""}equipe:equipe_id(nome), supervisor:supervisor_id(nome_completo)`)
+      .order("nome_completo");
+    if (termo) q = comOperacao ? q.or(`nome_completo.ilike.%${termo}%,operacao.ilike.%${termo}%`) : q.ilike("nome_completo", `%${termo}%`);
+    if (operacao && comOperacao) q = q.ilike("operacao", operacao.replace(/[%_\\]/g, ""));
+    if (funcao) q = q.eq("funcao", funcao);
+    if (equipe) q = q.eq("equipe_id", equipe);
+    if (status === "ativos") q = q.eq("ativo", true);
+    if (status === "inativos") q = q.eq("ativo", false);
+    return q;
+  };
 
-  const [{ data, error }, { data: equipes }] = await Promise.all([q, supabase.from("equipes").select("id, nome").order("nome")]);
+  let [{ data, error }, { data: equipes }, { data: opsRaw, error: erroOps }] = await Promise.all([
+    consulta(true),
+    supabase.from("equipes").select("id, nome").order("nome"),
+    supabase.from("colaboradores").select("operacao").not("operacao", "is", null),
+  ]);
+  // Banco ainda sem o campo Operação (migração 0009): lista sem ele
+  if (error?.code === "42703") ({ data, error } = await consulta(false));
+  const operacoes = erroOps ? [] : [...new Set(((opsRaw ?? []) as { operacao: string }[]).map((o) => o.operacao.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const linhas = (data ?? []) as unknown as Linha[];
   const gestor = perfil.nivel_acesso === "gestor";
 
@@ -46,10 +60,17 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
       />
       {sp.excluido && <div className="mb-4"><Aviso tipo="sucesso">Colaborador excluído.</Aviso></div>}
 
-      <form method="get" className="cartao mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <form method="get" className="cartao mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
         <div className="lg:col-span-2">
-          <label htmlFor="q" className="rotulo">Buscar por nome</label>
-          <input id="q" name="q" defaultValue={busca} className="campo" placeholder="Digite parte do nome" />
+          <label htmlFor="q" className="rotulo">Buscar por nome ou operação</label>
+          <input id="q" name="q" defaultValue={busca} className="campo" placeholder="Digite parte do nome ou da operação" />
+        </div>
+        <div>
+          <label htmlFor="op" className="rotulo">Operação</label>
+          <select id="op" name="op" defaultValue={operacao} className="campo">
+            <option value="">Todas</option>
+            {operacoes.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
         </div>
         <div>
           <label htmlFor="funcao" className="rotulo">Função</label>
@@ -83,14 +104,14 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
       <div className="cartao overflow-hidden">
         {linhas.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">
-            {busca || funcao || equipe ? "Nenhum colaborador encontrado com esses filtros." : "Nenhum colaborador cadastrado ainda."}
+            {busca || funcao || equipe || operacao ? "Nenhum colaborador encontrado com esses filtros." : "Nenhum colaborador cadastrado ainda."}
             {gestor && !busca && <div className="mt-3"><Link href="/equipe/novo" className="botao-primario">Cadastrar o primeiro</Link></div>}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="tabela">
               <thead>
-                <tr><th>Nome</th><th>Função</th><th>Equipe</th><th>Supervisor</th><th>Admissão</th><th>Acesso</th><th>Status</th><th /></tr>
+                <tr><th>Nome</th><th>Função</th><th>Operação</th><th>Equipe</th><th>Supervisor</th><th>Admissão</th><th>Acesso</th><th>Status</th><th /></tr>
               </thead>
               <tbody>
                 {linhas.map((c) => (
@@ -100,12 +121,13 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
                       {c.cargo && <span className="block text-xs text-slate-500">{c.cargo}</span>}
                     </td>
                     <td>{ROTULO_FUNCAO[c.funcao]}</td>
+                    <td>{c.operacao ? <Link href={`/equipe?op=${encodeURIComponent(c.operacao)}`} className="hover:text-marca-600 hover:underline">{c.operacao}</Link> : <span className="text-slate-400">—</span>}</td>
                     <td>{c.equipe?.nome ?? <span className="text-slate-400">—</span>}</td>
                     <td>{c.supervisor?.nome_completo ?? <span className="text-slate-400">—</span>}</td>
                     <td>{dataBR(c.data_admissao)}</td>
                     <td>
                       {ROTULO_NIVEL_CURTO[c.nivel_acesso]}
-                      <span className="block text-xs text-slate-500">{c.user_id ? "Login criado" : c.email ? "Aguardando primeiro acesso" : "Sem e-mail"}</span>
+                      <span className="block text-xs text-slate-500">{c.user_id ? "Login criado" : c.email ? "Aguardando primeiro acesso" : "Sem login"}</span>
                     </td>
                     <td><span className={c.ativo ? "selo-verde" : "selo-cinza"}>{c.ativo ? "Ativo" : "Inativo"}</span>{c.admin_sistema && <span className="selo-azul ml-1">Admin</span>}</td>
                     <td className="text-right"><Link href={`/equipe/${c.id}#editar`} className="botao-secundario px-3 py-1.5">{gestor ? "Editar" : "Ver"}</Link></td>

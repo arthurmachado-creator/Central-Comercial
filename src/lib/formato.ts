@@ -119,6 +119,8 @@ export function mensagemErro(e: { code?: string; message?: string } | null | und
   }
   if (e.code === "23503") return "Este registro está ligado a outros dados e não pode ser removido.";
   if (e.code === "23514") return "Algum campo está com valor inválido. Revise o formulário.";
+  if (e.code === "PGRST204" || e.code === "42703")
+    return "O banco ainda não tem este campo. Rode no Supabase o arquivo mais novo da pasta supabase/migrations e tente de novo.";
   if (e.code === "42501" || m.includes("row-level security")) return "Você não tem permissão para esta ação.";
   return "Não foi possível salvar. Tente de novo.";
 }

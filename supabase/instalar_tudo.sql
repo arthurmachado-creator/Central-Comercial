@@ -1,4 +1,4 @@
--- INSTALAÇÃO COMPLETA DO BANCO (gerado de supabase/migrations: 0001_estrutura.sql, 0002_permissoes.sql, 0003_presenca_treinamentos.sql, 0004_rotina_do_time.sql, 0005_prospeccao_reunioes_vendas.sql, 0006_metas_alertas.sql, 0007_gestao_lider.sql, 0008_gestao_semanal.sql)
+-- INSTALAÇÃO COMPLETA DO BANCO (gerado de supabase/migrations: 0001_estrutura.sql, 0002_permissoes.sql, 0003_presenca_treinamentos.sql, 0004_rotina_do_time.sql, 0005_prospeccao_reunioes_vendas.sql, 0006_metas_alertas.sql, 0007_gestao_lider.sql, 0008_gestao_semanal.sql, 0009_operacao_colaborador.sql)
 -- Use num projeto NOVO: cole tudo no SQL Editor e clique em Run.
 -- Num projeto que já tem as migrações anteriores, rode só os arquivos novos da pasta migrations.
 
@@ -1643,3 +1643,22 @@ create policy dec_gerir on public.decisoes for all to authenticated using (publi
 grant select, update on public.ritos_modelo to authenticated;
 grant select, insert, update, delete on public.ritos_registro, public.observacoes_dia, public.decisoes to authenticated;
 grant execute on function public.eh_admin(), public.pode_ver_equipe(uuid), public.pode_gerir_equipe(uuid) to authenticated;
+
+
+-- ===== 0009_operacao_colaborador.sql =====
+-- =====================================================================
+-- Operação do colaborador: campo livre (ex.: cliente ou frente em que a pessoa atua),
+-- usado no cadastro e na pesquisa da tela Admin. Pode ser rodado mais de uma vez sem erro.
+-- =====================================================================
+
+alter table public.colaboradores add column if not exists operacao text;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'colaboradores_operacao_tamanho') then
+    alter table public.colaboradores
+      add constraint colaboradores_operacao_tamanho check (operacao is null or length(operacao) <= 120);
+  end if;
+end $$;
+
+create index if not exists colaboradores_operacao_idx on public.colaboradores (lower(operacao));
