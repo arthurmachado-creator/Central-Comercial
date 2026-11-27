@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ehDataISO, ehUUID, hojeISO, intervalo, type Periodo } from "@/lib/formato";
+import { dataDoTimestamp, ehDataISO, ehUUID, hojeISO, intervalo, somarDias, timestampBR, type Periodo } from "@/lib/formato";
 import type { Funcao } from "@/lib/rotulos";
 
 export type FiltroRelatorio = { periodo: Periodo; data: string; equipe: string | null };
@@ -29,6 +29,8 @@ export type Vendedor = {
   atingimento: number | null; semaforo: string;
 };
 export type MetaLinha = { colaborador_id: string; nome: string; metrica: string; realizado: number; meta: number; atingimento: number; semaforo: string };
+export type VendaOperacao = { operacao: string; vendedores: string; vendas: number; faturamento: number };
+export type VendaLinha = { data: string; cliente: string; vendedor: string; operacao: string; valor: number };
 export type Alerta = { severidade: string; tipo: string; colaborador_id: string | null; mensagem: string };
 
 export type Relatorio = {
@@ -44,6 +46,8 @@ export type Relatorio = {
   vendedores: Vendedor[];
   metas: MetaLinha[];
   motivos: { motivo: string; quantidade: number }[];
+  porOperacao: VendaOperacao[];
+  vendas: VendaLinha[];
   alertas: Alerta[];
   lideranca: Record<string, number>;
 };
@@ -73,6 +77,35 @@ export async function montarRelatorio(supabase: SupabaseClient, filtro: FiltroRe
     eq ? supabase.from("equipes").select("nome").eq("id", eq).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
+  // Vendas do período com a operação (para quem foi vendido)
+  const listaVend = numeros((vendedores.data ?? []) as Vendedor[]);
+  const nomeVend = new Map(listaVend.map((v) => [v.colaborador_id, v.nome]));
+  const consultaVendas = (cols: string) =>
+    supabase.from("reunioes").select(cols).eq("resultado", "venda")
+      .gte("data_hora", timestampBR(inicio, "00:00")).lt("data_hora", timestampBR(somarDias(fim, 1), "00:00"))
+      .order("data_hora", { ascending: false }).limit(2000);
+  let vendasRes = await consultaVendas("data_hora, lead_nome, empresa, valor, closer_id, operacao");
+  if (vendasRes.error?.code === "42703") vendasRes = await consultaVendas("data_hora, lead_nome, empresa, valor, closer_id");
+  const vendasLista: VendaLinha[] = ((vendasRes.data ?? []) as unknown as { data_hora: string; lead_nome: string | null; empresa: string | null; valor: number | string | null; closer_id: string | null; operacao?: string | null }[])
+    .filter((r) => r.closer_id && nomeVend.has(r.closer_id))
+    .map((r) => ({
+      data: dataDoTimestamp(r.data_hora),
+      cliente: [r.lead_nome, r.empresa].filter(Boolean).join(" · ") || "—",
+      vendedor: nomeVend.get(r.closer_id!) ?? "—",
+      operacao: r.operacao?.trim() || "Sem operação",
+      valor: Number(r.valor ?? 0),
+    }));
+  const grupos = new Map<string, { operacao: string; vend: Set<string>; vendas: number; faturamento: number }>();
+  vendasLista.forEach((v) => {
+    const k = v.operacao.toLowerCase();
+    const g = grupos.get(k) ?? { operacao: v.operacao, vend: new Set<string>(), vendas: 0, faturamento: 0 };
+    g.vend.add(v.vendedor); g.vendas++; g.faturamento += v.valor;
+    grupos.set(k, g);
+  });
+  const porOperacao = [...grupos.values()]
+    .map((g) => ({ operacao: g.operacao, vendedores: [...g.vend].sort().join(", "), vendas: g.vendas, faturamento: g.faturamento }))
+    .sort((a, b) => b.faturamento - a.faturamento);
+
   const listaPessoas = numeros((pessoas.data ?? []) as Pessoa[]).sort((a, b) => a.nome.localeCompare(b.nome));
   const idsEquipe = new Set(listaPessoas.map((p) => p.colaborador_id));
   const listaAlertas = ((alertas.data ?? []) as Alerta[])
@@ -89,9 +122,11 @@ export async function montarRelatorio(supabase: SupabaseClient, filtro: FiltroRe
     resumo: (resumo.data ?? {}) as Record<string, number | null>,
     pessoas: listaPessoas,
     sdrs: numeros((sdrs.data ?? []) as Sdr[]).sort((a, b) => b.reunioes_agendadas - a.reunioes_agendadas || b.prospeccoes - a.prospeccoes),
-    vendedores: numeros((vendedores.data ?? []) as Vendedor[]).sort((a, b) => b.faturamento - a.faturamento),
+    vendedores: listaVend.sort((a, b) => b.faturamento - a.faturamento),
     metas: numeros((metas.data ?? []) as MetaLinha[]).sort((a, b) => a.nome.localeCompare(b.nome) || a.metrica.localeCompare(b.metrica)),
     motivos: numeros((motivos.data ?? []) as { motivo: string; quantidade: number }[]),
+    porOperacao,
+    vendas: vendasLista,
     alertas: listaAlertas,
     lideranca: (lideranca.data ?? {}) as Record<string, number>,
   };

@@ -4,13 +4,14 @@ import { exigirPerfil } from "@/lib/sessao";
 import { Cabecalho } from "@/components/cabecalho";
 import { Aviso } from "@/components/aviso";
 import { dataBR } from "@/lib/formato";
+import { listarOperacoes, operacoesDe, semAcento } from "@/lib/pessoas";
 import { FUNCOES, ROTULO_FUNCAO, ROTULO_NIVEL_CURTO, type Funcao, type Nivel } from "@/lib/rotulos";
 
 export const metadata = { title: "Admin" };
 
 type Linha = {
   id: string; nome_completo: string; email: string | null; cargo: string | null; funcao: Funcao; nivel_acesso: Nivel;
-  data_admissao: string | null; ativo: boolean; user_id: string | null; admin_sistema?: boolean; operacao?: string | null;
+  data_admissao: string | null; ativo: boolean; user_id: string | null; admin_sistema?: boolean; operacao?: string | null; operacoes?: string[] | null;
   equipe: { nome: string } | null; supervisor: { nome_completo: string } | null;
 };
 
@@ -26,13 +27,12 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
   // Só letras, números, espaço e pontuação simples entram no filtro (vírgula e parênteses quebram a busca)
   const termo = busca.replace(/[%_,()*\\]/g, " ").trim();
 
-  const consulta = (comOperacao: boolean) => {
+  // Nome e operações são filtrados aqui depois (a pessoa pode ter várias operações)
+  const consulta = (colunaOp: string) => {
     let q = supabase
       .from("colaboradores")
-      .select(`id, nome_completo, email, cargo, funcao, nivel_acesso, data_admissao, ativo, user_id, admin_sistema, ${comOperacao ? "operacao, " : ""}equipe:equipe_id(nome), supervisor:supervisor_id(nome_completo)`)
+      .select(`id, nome_completo, email, cargo, funcao, nivel_acesso, data_admissao, ativo, user_id, admin_sistema, ${colunaOp}equipe:equipe_id(nome), supervisor:supervisor_id(nome_completo)`)
       .order("nome_completo");
-    if (termo) q = comOperacao ? q.or(`nome_completo.ilike.%${termo}%,operacao.ilike.%${termo}%`) : q.ilike("nome_completo", `%${termo}%`);
-    if (operacao && comOperacao) q = q.ilike("operacao", operacao.replace(/[%_\\]/g, ""));
     if (funcao) q = q.eq("funcao", funcao);
     if (equipe) q = q.eq("equipe_id", equipe);
     if (status === "ativos") q = q.eq("ativo", true);
@@ -40,15 +40,19 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
     return q;
   };
 
-  let [{ data, error }, { data: equipes }, { data: opsRaw, error: erroOps }] = await Promise.all([
-    consulta(true),
+  let [{ data, error }, { data: equipes }, operacoes] = await Promise.all([
+    consulta("operacoes, operacao, "),
     supabase.from("equipes").select("id, nome").order("nome"),
-    supabase.from("colaboradores").select("operacao").not("operacao", "is", null),
+    listarOperacoes(supabase),
   ]);
-  // Banco ainda sem o campo Operação (migração 0009): lista sem ele
-  if (error?.code === "42703") ({ data, error } = await consulta(false));
-  const operacoes = erroOps ? [] : [...new Set(((opsRaw ?? []) as { operacao: string }[]).map((o) => o.operacao.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const linhas = (data ?? []) as unknown as Linha[];
+  // Banco ainda sem a lista de operações (0012) ou sem o campo Operação (0009)
+  if (error?.code === "42703") ({ data, error } = await consulta("operacao, "));
+  if (error?.code === "42703") ({ data, error } = await consulta(""));
+  const linhas = ((data ?? []) as unknown as Linha[]).filter((c) => {
+    if (operacao && !operacoesDe(c).some((o) => semAcento(o) === semAcento(operacao))) return false;
+    if (termo && !semAcento(c.nome_completo).includes(semAcento(termo)) && !operacoesDe(c).some((o) => semAcento(o).includes(semAcento(termo)))) return false;
+    return true;
+  });
   const gestor = perfil.nivel_acesso === "gestor";
 
   return (
@@ -111,7 +115,7 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
           <div className="overflow-x-auto">
             <table className="tabela">
               <thead>
-                <tr><th>Nome</th><th>Função</th><th>Operação</th><th>Equipe</th><th>Supervisor</th><th>Admissão</th><th>Acesso</th><th>Status</th><th /></tr>
+                <tr><th>Nome</th><th>Função</th><th>Operações</th><th>Equipe</th><th>Supervisor</th><th>Admissão</th><th>Acesso</th><th>Status</th><th /></tr>
               </thead>
               <tbody>
                 {linhas.map((c) => (
@@ -121,7 +125,15 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
                       {c.cargo && <span className="block text-xs text-slate-500">{c.cargo}</span>}
                     </td>
                     <td>{ROTULO_FUNCAO[c.funcao]}</td>
-                    <td>{c.operacao ? <Link href={`/equipe?op=${encodeURIComponent(c.operacao)}`} className="hover:text-marca-600 hover:underline">{c.operacao}</Link> : <span className="text-slate-400">—</span>}</td>
+                    <td>
+                      {operacoesDe(c).length ? (
+                        <span className="flex flex-wrap gap-1">
+                          {operacoesDe(c).map((o) => (
+                            <Link key={o} href={`/equipe?op=${encodeURIComponent(o)}`} className={`rounded-full border px-2 py-0.5 text-xs font-semibold hover:border-marca-600 hover:text-marca-600 ${operacao && semAcento(o) === semAcento(operacao) ? "border-marca-600 text-marca-600" : "border-slate-300"}`}>{o}</Link>
+                          ))}
+                        </span>
+                      ) : <span className="text-slate-400">—</span>}
+                    </td>
                     <td>{c.equipe?.nome ?? <span className="text-slate-400">—</span>}</td>
                     <td>{c.supervisor?.nome_completo ?? <span className="text-slate-400">—</span>}</td>
                     <td>{dataBR(c.data_admissao)}</td>

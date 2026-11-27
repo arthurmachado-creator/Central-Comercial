@@ -7,6 +7,7 @@ import { z } from "zod";
 import { exigirGestor } from "@/lib/sessao";
 import { FUNCOES, NIVEIS } from "@/lib/rotulos";
 import { lerMoeda, mensagemErro } from "@/lib/formato";
+import { semAcento } from "@/lib/pessoas";
 import { salvarMetaIndividual } from "@/app/(app)/metas/painel-actions";
 
 export type EstadoForm = { erro?: string; ok?: string; campos?: Record<string, string> } | undefined;
@@ -27,7 +28,6 @@ const colaboradorSchema = z.object({
     .optional()
     .transform((v) => (v ? v : null))
     .refine((v) => v === null || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), "E-mail inválido."),
-  operacao: z.string().trim().max(120, "Operação muito longa (máximo 120 caracteres).").optional().transform((v) => (v ? v : null)),
   cargo: z.string().trim().max(80, "Cargo muito longo.").optional().transform((v) => (v ? v : null)),
   funcao: z.enum(FUNCOES, { error: "Escolha a função." }),
   nivel_acesso: z.enum(NIVEIS, { error: "Escolha o nível de acesso." }),
@@ -44,16 +44,23 @@ const colaboradorSchema = z.object({
 export async function salvarColaborador(_: EstadoForm, form: FormData): Promise<EstadoForm> {
   const { supabase, perfil } = await exigirGestor();
   const bruto = Object.fromEntries(
-    ["id", "nome_completo", "email", "operacao", "cargo", "funcao", "nivel_acesso", "data_admissao", "equipe_id", "supervisor_id", "ativo"].map((k) => [
+    ["id", "nome_completo", "email", "cargo", "funcao", "nivel_acesso", "data_admissao", "equipe_id", "supervisor_id", "ativo"].map((k) => [
       k,
       (form.get(k) as string | null) ?? undefined,
     ]),
   );
-  const campos = Object.fromEntries(Object.entries(bruto).map(([k, v]) => [k, v ?? ""])) as Record<string, string>;
+  // Várias operações: cada uma chega como um campo "operacoes" (sem repetir)
+  const unicas = new Map<string, string>();
+  form.getAll("operacoes").map((o) => String(o).trim().replace(/\s+/g, " ")).filter(Boolean).forEach((o) => { if (!unicas.has(semAcento(o))) unicas.set(semAcento(o), o); });
+  const operacoes = [...unicas.values()];
+  const campos = { ...Object.fromEntries(Object.entries(bruto).map(([k, v]) => [k, v ?? ""])), operacoes: operacoes.join("\n") } as Record<string, string>;
   const p = colaboradorSchema.safeParse(bruto);
   if (!p.success) return { erro: p.error.issues[0].message, campos };
+  if (operacoes.some((o) => o.length > 120)) return { erro: "Nome de operação muito longo (máximo 120 caracteres).", campos };
+  if (operacoes.length > 30) return { erro: "Máximo de 30 operações por pessoa.", campos };
 
-  const { id, email, ...resto } = p.data;
+  const { id, email, ...resto0 } = p.data;
+  const resto = { ...resto0, operacoes, operacao: operacoes[0] ?? null };
   // O e-mail só vai para o banco quando o campo está na tela (gestor/supervisor ou quem já tem e-mail)
   const base = form.has("email") ? { ...resto, email } : resto;
   // Só o administrador do sistema vê e muda a caixa "Administrador do sistema"

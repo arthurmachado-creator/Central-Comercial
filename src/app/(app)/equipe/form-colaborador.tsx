@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { salvarColaborador, type EstadoForm } from "./actions";
 import { Aviso } from "@/components/aviso";
+import { CampoOperacoes } from "@/components/campo-operacoes";
 import { FUNCOES, NIVEIS, ROTULO_FUNCAO, ROTULO_NIVEL } from "@/lib/rotulos";
 
 export type ValoresColaborador = {
@@ -19,6 +20,7 @@ export type ValoresColaborador = {
   ativo?: boolean;
   admin_sistema?: boolean;
   operacao?: string | null;
+  operacoes?: string[] | null;
   meta_vendas?: number | null;
 };
 
@@ -53,12 +55,10 @@ export function FormColaborador({
         <input id="nome_completo" name="nome_completo" defaultValue={s("nome_completo")} required minLength={3} maxLength={120} className="campo" />
       </div>
       <div className="sm:col-span-2">
-        <label htmlFor="operacao" className="rotulo">Operação</label>
-        <input id="operacao" name="operacao" list="lista-operacoes" defaultValue={s("operacao")} maxLength={120} className="campo" placeholder="Ex.: Cliente Alfa, Inbound, Expansão Sul" />
-        <datalist id="lista-operacoes">
-          {operacoes.map((o) => <option key={o} value={o} />)}
-        </datalist>
-        <p className="mt-1 text-xs text-slate-500">Texto livre. Ao digitar, aparecem as operações que já existem.</p>
+        <CampoOperacoes
+          iniciais={estado?.campos ? (estado.campos.operacoes ? estado.campos.operacoes.split("\n") : []) : valores?.operacoes?.length ? valores.operacoes : valores?.operacao ? [valores.operacao] : []}
+          sugestoes={operacoes}
+        />
       </div>
       <div>
         <label htmlFor="funcao" className="rotulo">Função *</label>

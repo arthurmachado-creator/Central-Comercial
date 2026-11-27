@@ -173,8 +173,26 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
           )}
         </Secao>
 
+        <Secao n={7} titulo="Vendas por operação">
+          {rel.porOperacao.length === 0 ? <Vazio texto="Nenhuma venda no período." /> : (
+            <div className="overflow-x-auto">
+              <table className="tabela">
+                <thead><tr><th>Operação</th><th>Vendedores</th><th className="text-right">Vendas</th><th className="text-right">Faturamento</th></tr></thead>
+                <tbody>
+                  {rel.porOperacao.map((o) => (
+                    <tr key={o.operacao}>
+                      <td className="font-semibold text-slate-900">{o.operacao}</td><td>{o.vendedores}</td>
+                      <td className="text-right">{num(o.vendas)}</td><td className="text-right font-semibold">{moeda(o.faturamento)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Secao>
+
         <div className="grid gap-6 lg:grid-cols-2">
-          <Secao n={7} titulo="Atingimento de metas">
+          <Secao n={8} titulo="Atingimento de metas">
             {rel.metas.length === 0 ? <Vazio texto="Nenhuma meta vale para este período." /> : (
               <div className="overflow-x-auto">
                 <table className="tabela">
@@ -193,7 +211,7 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
             )}
           </Secao>
           <div className="flex flex-col gap-6">
-            <Secao n={8} titulo="Motivos de perda">
+            <Secao n={9} titulo="Motivos de perda">
               {rel.motivos.length === 0 ? <Vazio texto="Nenhuma venda perdida no período." /> : (
                 <ul className="divide-y divide-slate-200">
                   {rel.motivos.map((m) => (
@@ -202,7 +220,7 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
                 </ul>
               )}
             </Secao>
-            <Secao n={9} titulo="Gestão do líder">
+            <Secao n={10} titulo="Gestão do líder">
               <div className="grid grid-cols-2 gap-px bg-slate-200">
                 {[
                   ["Planos e PDIs em aberto", rel.lideranca.abertos],

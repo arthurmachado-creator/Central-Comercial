@@ -5,7 +5,7 @@ import { Aviso } from "@/components/aviso";
 import { FiltroPeriodo, corSemaforo } from "@/components/filtro-periodo";
 import { dataBR, ehDataISO, ehUUID, hojeISO, intervalo, moeda, num, pct, type Periodo } from "@/lib/formato";
 import { ROTULO_FUNCAO, ROTULO_RESULTADO, type Funcao } from "@/lib/rotulos";
-import { diretorio } from "@/lib/pessoas";
+import { diretorio, operacoesPorPessoa, semAcento } from "@/lib/pessoas";
 import { MetaBarra } from "@/components/meta-barra";
 import { Pizza, CORES_PIZZA as C } from "@/components/graficos";
 import { metaDoPeriodo } from "@/lib/metas-painel";
@@ -27,31 +27,47 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
   const equipe = ehUUID(sp.equipe) ? sp.equipe : "";
   const { inicio, fim, rotulo } = intervalo(periodo, data);
   const lider = ehLider(perfil);
+  const op = (sp.op ?? "").trim().slice(0, 120);
+  const naOp = (o: string | null | undefined) => !op || semAcento(o ?? "") === semAcento(op);
 
-  const [{ data: raw, error }, { data: motivosRaw }, { data: negociacoes }, { data: equipes }, time] = await Promise.all([
+  // Consultas que usam a coluna "operacao" das reuniões (arquivo 0012); sem ela, seguem sem a operação
+  const comOperacao = async <T,>(colunas: string, montar: (cols: string) => PromiseLike<{ data: T[] | null; error: { code?: string } | null }>) => {
+    const r = await montar(`${colunas}, operacao`);
+    if (r.error?.code === "42703") return ((await montar(colunas)).data ?? []) as (T & { operacao?: string | null })[];
+    return (r.data ?? []) as (T & { operacao?: string | null })[];
+  };
+
+  const [{ data: raw, error }, { data: motivosRaw }, negociacoes, { data: equipes }, time, opsPorPessoa] = await Promise.all([
     supabase.rpc("desempenho_vendas", { p_inicio: inicio, p_fim: fim, p_equipe: equipe || null }),
     supabase.rpc("motivos_perda_resumo", { p_inicio: inicio, p_fim: fim, p_equipe: equipe || null }),
-    supabase.from("reunioes").select("id, lead_nome, empresa, resultado, valor, data_hora, closer_id").in("resultado", ["em_negociacao", "proposta_enviada"]).order("data_hora", { ascending: false }).limit(80),
+    comOperacao<{ id: string; lead_nome: string; empresa: string | null; resultado: string; valor: number | null; data_hora: string; closer_id: string | null }>(
+      "id, lead_nome, empresa, resultado, valor, data_hora, closer_id",
+      (cols) => supabase.from("reunioes").select(cols).in("resultado", ["em_negociacao", "proposta_enviada"]).order("data_hora", { ascending: false }).limit(80) as never,
+    ),
     lider ? supabase.from("equipes").select("id, nome").eq("ativo", true).order("nome") : Promise.resolve({ data: [] }),
     diretorio(supabase),
+    operacoesPorPessoa(supabase),
   ]);
-  const todos = ((raw ?? []) as Linha[]).sort((a, b) => Number(b.faturamento) - Number(a.faturamento) || b.vendas - a.vendas);
+  const todosRpc = ((raw ?? []) as Linha[]).sort((a, b) => Number(b.faturamento) - Number(a.faturamento) || b.vendas - a.vendas);
   // Vendedor escolhido no filtro (closer/vendedor vê sempre o próprio)
-  const pessoa = lider ? (ehUUID(sp.pessoa) && todos.some((l) => l.colaborador_id === sp.pessoa) ? sp.pessoa! : "") : perfil.id;
-  const linhas = pessoa ? todos.filter((l) => l.colaborador_id === pessoa) : todos;
-  const idsVend = linhas.map((l) => l.colaborador_id);
+  const pessoa = lider ? (ehUUID(sp.pessoa) && todosRpc.some((l) => l.colaborador_id === sp.pessoa) ? sp.pessoa! : "") : perfil.id;
   const hoje = hojeISO();
   const fimCalc = fim > hoje && inicio <= hoje ? hoje : fim;
   const nenhum = ["00000000-0000-0000-0000-000000000000"];
+  const idsTodos = todosRpc.map((l) => l.colaborador_id);
 
-  // Reuniões do período dos vendedores do filtro (para gráficos e motivos individuais)
-  const [{ data: reunRaw }, { data: motivosTab }, { data: metaTime }, { data: metaInd }, { data: metaIndPeriodo }, { data: metaIndAteHoje }] = await Promise.all([
-    supabase
-      .from("reunioes")
-      .select("data_hora, status, resultado, valor, proposta_enviada, motivo_perda_id, closer_id, lead_nome, empresa")
-      .in("closer_id", idsVend.length ? idsVend : nenhum)
-      .gte("data_hora", timestampBR(inicio, "00:00"))
-      .lt("data_hora", timestampBR(somarDias(fim, 1), "00:00")),
+  // Reuniões do período de todos os vendedores (gráficos, filtro por operação e motivos)
+  const [reunTodas, { data: motivosTab }, { data: metaTime }, { data: metaInd }, { data: metaIndPeriodo }, { data: metaIndAteHoje }] = await Promise.all([
+    comOperacao<{ id: string; data_hora: string; status: string; resultado: string; valor: number | null; proposta_enviada: boolean; motivo_perda_id: string | null; closer_id: string; lead_nome: string | null; empresa: string | null }>(
+      "id, data_hora, status, resultado, valor, proposta_enviada, motivo_perda_id, closer_id, lead_nome, empresa",
+      (cols) =>
+        supabase
+          .from("reunioes")
+          .select(cols)
+          .in("closer_id", idsTodos.length ? idsTodos : nenhum)
+          .gte("data_hora", timestampBR(inicio, "00:00"))
+          .lt("data_hora", timestampBR(somarDias(fim, 1), "00:00")) as never,
+    ),
     supabase.from("motivos_perda").select("id, nome"),
     supabase.from("metas_painel").select("valor").eq("chave", "vendas_faturamento").maybeSingle(),
     pessoa
@@ -60,32 +76,60 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
     pessoa ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "faturamento", p_inicio: inicio, p_fim: fim }) : Promise.resolve({ data: null }),
     pessoa && fimCalc !== fim ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "faturamento", p_inicio: inicio, p_fim: fimCalc }) : Promise.resolve({ data: null }),
   ]);
-  const reun = (reunRaw ?? []) as { data_hora: string; status: string; resultado: string; valor: number | null; proposta_enviada: boolean; motivo_perda_id: string | null; closer_id: string; lead_nome: string | null; empresa: string | null }[];
+  type Reun = (typeof reunTodas)[number];
+  // Com operação escolhida: vendedores dessa operação (no cadastro ou com reuniões nela) e números só dela
+  const recalcular = (l: Linha, rs: Reun[]): Linha => {
+    const c = (f: (r: Reun) => boolean) => rs.filter(f).length;
+    const real = c((r) => r.status === "realizada");
+    const ven = c((r) => r.resultado === "venda");
+    const fat = rs.filter((r) => r.resultado === "venda").reduce((a, r) => a + Number(r.valor ?? 0), 0);
+    return {
+      ...l,
+      reunioes_recebidas: c((r) => r.status !== "cancelada" && r.status !== "remarcada"), reunioes_realizadas: real, no_show: c((r) => r.status === "no_show"),
+      propostas: c((r) => r.proposta_enviada), negociacoes_abertas: c((r) => r.resultado === "em_negociacao" || r.resultado === "proposta_enviada"),
+      vendas: ven, vendas_perdidas: c((r) => r.resultado === "perdida"), faturamento: fat,
+      ticket_medio: ven ? fat / ven : null, taxa_conversao: real ? Math.round((1000 * ven) / real) / 10 : null,
+      meta_faturamento: null, atingimento: null, semaforo: "sem_meta",
+    };
+  };
+  const daOp = (id: string) => (opsPorPessoa.get(id) ?? []).some((o) => naOp(o)) || reunTodas.some((r) => r.closer_id === id && naOp(r.operacao));
+  const todos = op
+    ? todosRpc.filter((l) => daOp(l.colaborador_id)).map((l) => recalcular(l, reunTodas.filter((r) => r.closer_id === l.colaborador_id && naOp(r.operacao)))).sort((a, b) => b.faturamento - a.faturamento || b.vendas - a.vendas)
+    : todosRpc;
+  const linhas = pessoa ? todos.filter((l) => l.colaborador_id === pessoa) : todos;
+  const reun = reunTodas.filter((r) => (!pessoa || r.closer_id === pessoa) && naOp(r.operacao) && todos.some((l) => l.colaborador_id === r.closer_id));
+  // Operações para o filtro: as dos cadastros dos vendedores e as que aparecem nas vendas
+  const opcoesOp = new Map<string, string>();
+  [...idsTodos.flatMap((id) => opsPorPessoa.get(id) ?? []), ...reunTodas.map((r) => r.operacao ?? "")].filter(Boolean).forEach((o) => { if (!opcoesOp.has(semAcento(o))) opcoesOp.set(semAcento(o), o); });
+  if (op && !opcoesOp.has(semAcento(op))) opcoesOp.set(semAcento(op), op);
+  const vendasPeriodo = reun.filter((r) => r.resultado === "venda").sort((a, b) => b.data_hora.localeCompare(a.data_hora));
   const nomeMotivo = new Map(((motivosTab ?? []) as { id: string; nome: string }[]).map((m) => [m.id, m.nome]));
   const motivosPessoa = new Map<string, number>();
   reun.filter((r) => r.resultado === "perdida").forEach((r) => {
     const n = r.motivo_perda_id ? nomeMotivo.get(r.motivo_perda_id) ?? "Sem motivo" : "Sem motivo";
     motivosPessoa.set(n, (motivosPessoa.get(n) ?? 0) + 1);
   });
-  const motivos = pessoa
-    ? [...motivosPessoa.entries()].map(([motivo, quantidade]) => ({ motivo, quantidade })).sort((a, b) => b.quantidade - a.quantidade)
+  const motivos = pessoa || op
+    ?[...motivosPessoa.entries()].map(([motivo, quantidade]) => ({ motivo, quantidade })).sort((a, b) => b.quantidade - a.quantidade)
     : ((motivosRaw ?? []) as { motivo: string; quantidade: number }[]);
 
-  // Pizza 1: faturamento por vendedor (time) ou por cliente (vendedor escolhido)
-  const fatPorCliente = new Map<string, number>();
-  reun.filter((r) => r.resultado === "venda").forEach((r) => {
-    const k = r.empresa || r.lead_nome || "Sem nome";
-    fatPorCliente.set(k, (fatPorCliente.get(k) ?? 0) + Number(r.valor ?? 0));
-  });
+  // Pizza 1: por operação; com operação escolhida, por vendedor (ou por cliente, se também escolheu o vendedor)
+  const somarPor = (chave: (r: Reun) => string) => {
+    const m = new Map<string, number>();
+    vendasPeriodo.forEach((r) => m.set(chave(r), (m.get(chave(r)) ?? 0) + Number(r.valor ?? 0)));
+    return [...m.entries()];
+  };
   const agrupar = (pares: [string, number][], max = 6) => {
     const ord = pares.filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
     const topo = ord.slice(0, max).map(([rotulo, valor]) => ({ rotulo, valor }));
     const resto = ord.slice(max).reduce((a, [, v]) => a + v, 0);
     return resto > 0 ? [...topo, { rotulo: "Outros", valor: resto, cor: C.cinza }] : topo;
   };
-  const fatias1 = pessoa
-    ? agrupar([...fatPorCliente.entries()])
-    : agrupar(linhas.map((l) => [l.nome, Number(l.faturamento)] as [string, number]));
+  const pizza1 = !op
+    ? { titulo: "Faturamento por operação", sub: "Para quem foi vendido no período.", itens: agrupar(somarPor((r) => r.operacao || "Sem operação")) }
+    : pessoa
+      ? { titulo: "Faturamento por cliente", sub: `Clientes da operação ${op} no período.`, itens: agrupar(somarPor((r) => r.empresa || r.lead_nome || "Sem nome")) }
+      : { titulo: "Faturamento por vendedor", sub: `Quanto cada vendedor vendeu na operação ${op}.`, itens: agrupar(linhas.map((l) => [l.nome, Number(l.faturamento)] as [string, number])) };
   // Pizza 2: como terminaram as reuniões do período
   const cont = { venda: 0, perdida: 0, neg: 0, ns: 0, canc: 0, aguard: 0 };
   reun.forEach((r) => {
@@ -98,11 +142,12 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
   });
 
   const metaMensalInd = metaInd && (!metaInd.vigencia_fim || metaInd.vigencia_fim >= hoje) ? Number(metaInd.valor) : null;
-  const metaMensal = pessoa ? metaMensalInd : metaTime ? Number(metaTime.valor) : null;
+  // Meta é do vendedor ou do time; filtrando por operação a barra mostra só o vendido nela
+  const metaMensal = op ? null : pessoa ? metaMensalInd : metaTime ? Number(metaTime.valor) : null;
   // Meta cheia do período (ex.: o mês inteiro) e quanto já deveria ter sido feito até hoje
-  const metaPeriodo = pessoa ? (metaIndPeriodo != null ? Number(metaIndPeriodo) : null) : metaDoPeriodo(metaMensal, inicio, fim);
-  const esperado = fimCalc === fim ? null : pessoa ? (metaIndAteHoje != null ? Number(metaIndAteHoje) : null) : metaDoPeriodo(metaMensal, inicio, fimCalc);
-  const nomePessoa = pessoa ? todos.find((l) => l.colaborador_id === pessoa)?.nome ?? "" : "";
+  const metaPeriodo = op ? null : pessoa ? (metaIndPeriodo != null ? Number(metaIndPeriodo) : null) : metaDoPeriodo(metaMensal, inicio, fim);
+  const esperado = op || fimCalc === fim ? null : pessoa ? (metaIndAteHoje != null ? Number(metaIndAteHoje) : null) : metaDoPeriodo(metaMensal, inicio, fimCalc);
+  const nomePessoa = pessoa ? todosRpc.find((l) => l.colaborador_id === pessoa)?.nome ?? "" : "";
   const maxMotivo = Math.max(1, ...motivos.map((m) => Number(m.quantidade)));
   const nome = new Map(time.map((t) => [t.id, t.nome]));
   const soma = (k: keyof Linha) => linhas.reduce((a, l) => a + Number(l[k] ?? 0), 0);
@@ -123,26 +168,26 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
           </>
         } />
       {sp.registrada && <div className="mb-4"><Aviso tipo="sucesso">Venda registrada. Ela já está no faturamento e na meta abaixo.</Aviso></div>}
-      <FiltroPeriodo caminho="/vendas" periodo={periodo} data={data} equipe={equipe} equipes={lider ? equipes ?? [] : undefined} pessoa={lider ? pessoa : undefined} pessoas={lider ? todos.map((l) => ({ id: l.colaborador_id, nome: l.nome })).sort((a, b) => a.nome.localeCompare(b.nome)) : undefined} />
+      <FiltroPeriodo caminho="/vendas" periodo={periodo} data={data} equipe={equipe} equipes={lider ? equipes ?? [] : undefined} pessoa={lider ? pessoa : undefined} operacao={op} operacoes={[...opcoesOp.values()].sort((a, b) => a.localeCompare(b, "pt-BR"))} pessoas={lider ? todosRpc.map((l) => ({ id: l.colaborador_id, nome: l.nome })).sort((a, b) => a.nome.localeCompare(b.nome)) : undefined} />
       <MetaBarra
-        key={pessoa || "time"}
-        titulo={pessoa ? `Faturamento · ${nomePessoa}` : "Faturamento do time"}
-        explicacao={`Soma das vendas fechadas no período.`}
+        key={(pessoa || "time") + op}
+        titulo={pessoa || op ? ["Faturamento", pessoa && nomePessoa, op && `Operação ${op}`].filter(Boolean).join(" · ") : "Faturamento do time"}
+        explicacao={op ? "Vendas desta operação no período. A meta é do vendedor e do time, por isso não aparece aqui." : "Soma das vendas fechadas no período."}
         realizado={t.fat}
         metaPeriodo={metaPeriodo}
         metaMensal={metaMensal}
         esperado={esperado}
         moeda
-        editavel={perfil.nivel_acesso === "gestor"}
+        editavel={perfil.nivel_acesso === "gestor" && !op}
         alvo={pessoa ? { tipo: "individual", colaboradorId: pessoa, metrica: "faturamento" } : { tipo: "time", chave: "vendas_faturamento" }}
       />
       <div className="mb-6 grid gap-4 lg:grid-cols-2">
         <Pizza
-          titulo={pessoa ? "Faturamento por cliente" : "Faturamento por vendedor"}
-          subtitulo={pessoa ? "De onde veio o faturamento no período." : "Quanto cada vendedor trouxe do faturamento do período."}
+          titulo={pizza1.titulo}
+          subtitulo={pizza1.sub}
           moeda
           rotuloTotal="faturado"
-          itens={fatias1}
+          itens={pizza1.itens}
         />
         <Pizza
           titulo="Como terminaram as reuniões"
@@ -211,7 +256,14 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
                 {linhas.map((l, i) => (
                   <tr key={l.colaborador_id}>
                     <td className={i === 0 && Number(l.faturamento) > 0 ? "font-display text-lg text-marca-600" : "text-slate-500"}>{i + 1}</td>
-                    <td><Link href={`/equipe/${l.colaborador_id}`} className="font-semibold text-slate-900 hover:text-marca-600">{l.nome}</Link><span className="block text-[11px] text-slate-500">{ROTULO_FUNCAO[l.funcao]}</span></td>
+                    <td><Link href={`/equipe/${l.colaborador_id}`} className="font-semibold text-slate-900 hover:text-marca-600">{l.nome}</Link><span className="block text-[11px] text-slate-500">{ROTULO_FUNCAO[l.funcao]}</span>
+                      {(opsPorPessoa.get(l.colaborador_id) ?? []).length > 0 && (
+                        <span className="mt-1 flex max-w-[260px] flex-wrap gap-1">
+                          {(opsPorPessoa.get(l.colaborador_id) ?? []).map((o) => (
+                            <Link key={o} href={`/vendas?periodo=${periodo}&data=${data}&op=${encodeURIComponent(o)}`} className={`rounded-full border px-1.5 text-[10px] font-semibold hover:border-marca-600 hover:text-marca-600 ${op && semAcento(o) === semAcento(op) ? "border-marca-600 text-marca-600" : "border-slate-300 text-slate-500"}`}>{o}</Link>
+                          ))}
+                        </span>
+                      )}</td>
                     <td className="text-right">{num(l.reunioes_recebidas)}</td>
                     <td className="text-right">{num(l.reunioes_realizadas)}<span className="block text-[11px] text-slate-500">{num(l.no_show)} no-show</span></td>
                     <td className="text-right">{num(l.propostas)}</td>
@@ -222,6 +274,33 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
                     <td className="text-right">{l.ticket_medio ? moeda(l.ticket_medio) : "—"}</td>
                     <td className="text-right font-semibold">{moeda(l.faturamento)}{l.meta_faturamento ? <span className="block text-[11px] font-normal text-slate-500">meta {moeda(l.meta_faturamento)}</span> : null}</td>
                     <td className="text-right"><span className={corSemaforo(l.semaforo)}>{l.atingimento == null ? "Sem meta" : pct(l.atingimento)}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="cartao mb-6 overflow-hidden">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3">
+          <h2 className="font-display text-xl uppercase tracking-wide">Vendas fechadas</h2>
+          <span className="text-xs text-slate-500">{num(vendasPeriodo.length)} no período · {moeda(vendasPeriodo.reduce((a, r) => a + Number(r.valor ?? 0), 0))}</span>
+        </div>
+        {vendasPeriodo.length === 0 ? (
+          <p className="px-4 pb-4 text-sm text-slate-500">Nenhuma venda no período{op ? " nesta operação" : ""}.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="tabela">
+              <thead><tr><th>Data</th><th>Cliente</th><th>Vendedor</th><th>Operação</th><th className="text-right">Valor</th></tr></thead>
+              <tbody>
+                {vendasPeriodo.slice(0, 100).map((r) => (
+                  <tr key={r.id}>
+                    <td>{dataBR(r.data_hora)}</td>
+                    <td><Link href={`/reunioes/${r.id}`} className="font-semibold text-slate-900 hover:text-marca-600">{r.lead_nome}</Link>{r.empresa && <span className="block text-[11px] text-slate-500">{r.empresa}</span>}</td>
+                    <td>{nome.get(r.closer_id) ?? "—"}</td>
+                    <td>{r.operacao ? <Link href={`/vendas?periodo=${periodo}&data=${data}&op=${encodeURIComponent(r.operacao)}`} className="hover:text-marca-600 hover:underline">{r.operacao}</Link> : <span className="text-slate-400">Sem operação</span>}</td>
+                    <td className="text-right font-semibold">{moeda(Number(r.valor ?? 0))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -248,11 +327,11 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
         </section>
         <section className="cartao overflow-hidden">
           <h2 className="px-5 pt-5 font-display text-xl uppercase tracking-wide">Negociações abertas</h2>
-          {(negociacoes ?? []).filter((n) => !pessoa || n.closer_id === pessoa).length === 0 ? (
+          {negociacoes.filter((n) => (!pessoa || n.closer_id === pessoa) && naOp(n.operacao)).length === 0 ? (
             <p className="p-5 text-sm text-slate-500">Nenhuma negociação ou proposta em aberto.</p>
           ) : (
             <ul className="mt-2 divide-y divide-slate-200">
-              {(negociacoes ?? []).filter((n) => !pessoa || n.closer_id === pessoa).map((n) => (
+              {negociacoes.filter((n) => (!pessoa || n.closer_id === pessoa) && naOp(n.operacao)).map((n) => (
                 <li key={n.id}>
                   <Link href={`/reunioes/${n.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-slate-50">
                     <span className="min-w-0">

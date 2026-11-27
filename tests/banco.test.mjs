@@ -50,6 +50,8 @@ await db.exec(migracao("0010_canais_metas_painel.sql"));
 await db.exec(migracao("0010_canais_metas_painel.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0011_agenda_interna.sql"));
 await db.exec(migracao("0011_agenda_interna.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0012_varias_operacoes.sql"));
+await db.exec(migracao("0012_varias_operacoes.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -371,6 +373,19 @@ const [depoisVenda] = await como(uGestor, () => q("select faturamento, vendas fr
 espera(Number(depoisVenda.faturamento) === Number(antesVenda.faturamento) + 10000, "venda registrada direto (sem SDR) entra no faturamento do vendedor", `${antesVenda.faturamento} → ${depoisVenda.faturamento}`);
 const [metaMes] = await como(uGestor, () => q("select meta_para($1, 'faturamento', '2026-11-01', '2026-11-30') m", [ids.clo]));
 espera(Number(metaMes.m) === 40000, "meta mensal cheia no mês inteiro (sem proporcionalizar)", metaMes.m);
+
+console.log("\n19. Várias operações por pessoa e operação da venda");
+await como(uGestor, () => q("update colaboradores set operacoes = array['Cliente Alfa','Cliente Beta'] where id = $1", [ids.clo]));
+const [ops] = await q("select operacoes from colaboradores where id = $1", [ids.clo]);
+espera(ops.operacoes.length === 2 && ops.operacoes.includes("Cliente Beta"), "vendedor fica com duas operações no cadastro", JSON.stringify(ops.operacoes));
+const porOpLista = await como(uGestor, () => q("select id from colaboradores where 'Cliente Beta' = any(operacoes)"));
+espera(porOpLista.length === 1, "busca pessoa pela operação");
+await como(uGestor, () => q("insert into reunioes (lead_nome, closer_id, agendada_em, data_hora, status, resultado, proposta_enviada, valor, operacao) values ('Venda Beta', $1, '2026-11-26', '2026-11-26 12:00-03', 'realizada', 'venda', true, 3000, 'Cliente Beta')", [ids.clo]));
+const [vb] = await como(uGestor, () => q("select sum(valor)::numeric s from reunioes where operacao = 'Cliente Beta' and resultado = 'venda'"));
+espera(Number(vb.s) === 3000, "venda guarda para qual operação foi feita");
+await deveFalhar("mais de 30 operações é recusado", () => como(uGestor, () => q("update colaboradores set operacoes = array(select 'Op ' || g from generate_series(1, 31) g) where id = $1", [ids.clo])), "colaboradores_operacoes_limite");
+const supOps = await como(uSup, () => q("update colaboradores set operacoes = array['X'] where id = $1 returning id", [ids.clo]));
+espera(supOps.length === 0, "supervisor não muda as operações de ninguém");
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

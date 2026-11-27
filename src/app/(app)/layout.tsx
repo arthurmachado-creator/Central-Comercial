@@ -30,8 +30,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     itens.push({ href: "/presenca", rotulo: "Presença", icone: "presenca" });
     itens.push({ href: "/treinamentos", rotulo: "Treinamentos", icone: "treinamento" });
     itens.push({ href: "/equipe", rotulo: "Admin", icone: "equipe" });
-    itens.push({ href: "/equipes", rotulo: "Equipes", icone: "grupos" });
-    if (perfil.nivel_acesso === "gestor") itens.push({ href: "/cadastros", rotulo: "Cadastros", icone: "cadastros" });
   }
 
   return (

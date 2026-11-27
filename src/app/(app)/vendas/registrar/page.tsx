@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { exigirPerfil, ehLider } from "@/lib/sessao";
 import { Cabecalho } from "@/components/cabecalho";
-import { diretorio } from "@/lib/pessoas";
+import { diretorio, listarOperacoes, operacoesPorPessoa } from "@/lib/pessoas";
 import { ehUUID, hojeISO } from "@/lib/formato";
 import { FormVenda } from "./form";
 
@@ -14,10 +14,7 @@ export default async function RegistrarVendaPage({ searchParams }: { searchParam
   const vende = perfil.funcao === "closer" || perfil.funcao === "vendedor";
   if (!lider && !vende) redirect("/vendas");
   const sp = await searchParams;
-  const [time, { data: clientes }] = await Promise.all([
-    diretorio(supabase),
-    supabase.from("clientes").select("id, nome").eq("ativo", true).order("nome"),
-  ]);
+  const [time, opsPorPessoa, todasOperacoes] = await Promise.all([diretorio(supabase), operacoesPorPessoa(supabase), listarOperacoes(supabase)]);
   const vendedores = time.filter((t) => t.funcao === "closer" || t.funcao === "vendedor");
   const inicial = lider ? (ehUUID(sp.pessoa) && vendedores.some((v) => v.id === sp.pessoa) ? sp.pessoa! : "") : perfil.id;
   return (
@@ -34,9 +31,9 @@ export default async function RegistrarVendaPage({ searchParams }: { searchParam
           </p>
         ) : (
           <FormVenda
-            vendedores={vendedores.map((v) => ({ id: v.id, nome: v.nome }))}
+            vendedores={vendedores.map((v) => ({ id: v.id, nome: v.nome, operacoes: opsPorPessoa.get(v.id) ?? [] }))}
             sdrs={time.filter((t) => t.funcao === "sdr").map((s) => ({ id: s.id, nome: s.nome }))}
-            clientes={clientes ?? []}
+            todasOperacoes={todasOperacoes}
             vendedorFixo={!lider}
             vendedorInicial={inicial}
             hoje={hojeISO()}

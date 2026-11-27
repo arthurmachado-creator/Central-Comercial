@@ -32,7 +32,33 @@ export async function pessoasVisiveis(supabase: SupabaseClient): Promise<{ id: s
 
 /** Operações já usadas nos cadastros (para sugerir no campo Operação) */
 export async function listarOperacoes(supabase: SupabaseClient): Promise<string[]> {
-  const { data, error } = await supabase.from("colaboradores").select("operacao").not("operacao", "is", null);
+  let { data, error } = await supabase.from("colaboradores").select("operacao, operacoes");
+  if (error?.code === "42703") ({ data, error } = await supabase.from("colaboradores").select("operacao"));
   if (error) return [];
-  return [...new Set(((data ?? []) as { operacao: string }[]).map((o) => o.operacao.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  // Sem repetir a mesma operação escrita com maiúsculas/acentos diferentes
+  const unicas = new Map<string, string>();
+  ((data ?? []) as { operacao?: string | null; operacoes?: string[] | null }[])
+    .flatMap(operacoesDe)
+    .forEach((o) => { if (!unicas.has(semAcento(o))) unicas.set(semAcento(o), o); });
+  return [...unicas.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+/** Operações de cada pessoa visível ao usuário (id → lista) */
+export async function operacoesPorPessoa(supabase: SupabaseClient): Promise<Map<string, string[]>> {
+  type Linha = { id: string; operacao?: string | null; operacoes?: string[] | null };
+  let r = await supabase.from("colaboradores").select("id, operacao, operacoes").eq("ativo", true);
+  if (r.error?.code === "42703") r = (await supabase.from("colaboradores").select("id, operacao").eq("ativo", true)) as unknown as typeof r;
+  if (r.error) return new Map();
+  return new Map(((r.data ?? []) as Linha[]).map((c) => [c.id, operacoesDe(c)]));
+}
+
+/** Operações de uma pessoa (a lista nova, ou o campo antigo de uma só) */
+export function operacoesDe(c: { operacao?: string | null; operacoes?: string[] | null }): string[] {
+  const lista = c.operacoes?.length ? c.operacoes : c.operacao ? [c.operacao] : [];
+  return lista.map((o) => o.trim()).filter(Boolean);
+}
+
+/** Para comparar textos sem ligar para maiúsculas e acentos */
+export function semAcento(s: string): string {
+  return s.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
 }

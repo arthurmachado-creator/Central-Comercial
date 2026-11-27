@@ -147,7 +147,14 @@ function RelatorioPdf({ rel }: { rel: Relatorio }) {
             />
           </Secao>
 
-          <Secao n={7} titulo="Atingimento de metas">
+          <Secao n={7} titulo="Vendas por operação (para quem foi vendido)">
+            <Tabela
+              cols={[{ t: "Operação", w: 30 }, { t: "Vendedores", w: 40 }, { t: "Vendas", w: 12, dir: true }, { t: "Faturamento", w: 18, dir: true }]}
+              linhas={rel.porOperacao.map((o) => [o.operacao, o.vendedores, num(o.vendas), moeda(o.faturamento)])}
+            />
+          </Secao>
+
+          <Secao n={8} titulo="Atingimento de metas">
             <Tabela
               cols={[{ t: "Colaborador", w: 30 }, { t: "Métrica", w: 25 }, { t: "Realizado", w: 15, dir: true }, { t: "Meta", w: 15, dir: true }, { t: "Atingimento", w: 15, dir: true }]}
               linhas={rel.metas.map((m) => [m.nome, ROTULO_METRICA[m.metrica], m.metrica === "faturamento" ? moeda(m.realizado) : num(m.realizado), m.metrica === "faturamento" ? moeda(m.meta) : num(m.meta), pct(m.atingimento)])}
@@ -155,7 +162,7 @@ function RelatorioPdf({ rel }: { rel: Relatorio }) {
             />
           </Secao>
 
-          <Secao n={8} titulo="Motivos de perda e gestão do líder">
+          <Secao n={9} titulo="Motivos de perda e gestão do líder">
             <View style={{ flexDirection: "row" }}>
               <View style={{ width: "48%", marginRight: "4%" }}>
                 <Tabela cols={[{ t: "Motivo de perda", w: 75 }, { t: "Qtd.", w: 25, dir: true }]} linhas={rel.motivos.map((m) => [m.motivo, num(m.quantidade)])} />

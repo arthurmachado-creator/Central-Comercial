@@ -101,6 +101,14 @@ export async function relatorioExcel(rel: Relatorio): Promise<Buffer> {
     [{ titulo: "Vendedor", largura: 28 }, { titulo: "Função" }, { titulo: "Recebidas" }, { titulo: "Realizadas" }, { titulo: "Propostas" }, { titulo: "Negociações abertas" }, { titulo: "Vendas" }, { titulo: "Perdidas" }, { titulo: "Conversão (%)", formato: PCT }, { titulo: "Ticket médio", formato: MOEDA, largura: 18 }, { titulo: "Faturamento", formato: MOEDA, largura: 18 }, { titulo: "Meta", formato: MOEDA, largura: 18 }, { titulo: "Atingimento (%)", formato: PCT }],
     rel.vendedores.map((v) => [v.nome, ROTULO_FUNCAO[v.funcao], v.reunioes_recebidas, v.reunioes_realizadas, v.propostas, v.negociacoes_abertas, v.vendas, v.vendas_perdidas, v.taxa_conversao, v.ticket_medio, v.faturamento, v.meta_faturamento, v.atingimento]));
 
+  aba(wb, "Vendas por operação", "Vendas por operação (para quem foi vendido)", rel,
+    [{ titulo: "Operação", largura: 30 }, { titulo: "Vendedores", largura: 40 }, { titulo: "Vendas" }, { titulo: "Faturamento", formato: MOEDA, largura: 18 }],
+    rel.porOperacao.map((o) => [o.operacao, o.vendedores, o.vendas, o.faturamento]));
+
+  aba(wb, "Vendas", "Vendas fechadas no período", rel,
+    [{ titulo: "Data", largura: 12 }, { titulo: "Cliente", largura: 36 }, { titulo: "Vendedor", largura: 26 }, { titulo: "Operação", largura: 28 }, { titulo: "Valor", formato: MOEDA, largura: 18 }],
+    rel.vendas.map((v) => [v.data.split("-").reverse().join("/"), v.cliente, v.vendedor, v.operacao, v.valor]));
+
   aba(wb, "Metas", "Atingimento de metas", rel,
     [{ titulo: "Colaborador", largura: 28 }, { titulo: "Métrica", largura: 22 }, { titulo: "Realizado" }, { titulo: "Meta" }, { titulo: "Atingimento (%)", formato: PCT }, { titulo: "Semáforo" }],
     rel.metas.map((m) => [m.nome, ROTULO_METRICA[m.metrica], m.realizado, m.meta, m.atingimento, m.semaforo === "verde" ? "Verde" : m.semaforo === "amarelo" ? "Amarelo" : "Vermelho"]));

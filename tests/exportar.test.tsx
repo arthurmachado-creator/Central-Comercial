@@ -40,6 +40,8 @@ const rel: Relatorio = {
     { colaborador_id: "3", nome: "Teste Closer", metrica: "faturamento", realizado: 27500, meta: 50000, atingimento: 55, semaforo: "vermelho" },
   ],
   motivos: [{ motivo: "Preço", quantidade: 2 }],
+  porOperacao: [{ operacao: "Cliente Alfa", vendedores: "Gustavo", vendas: 1, faturamento: 5000 }],
+  vendas: [{ data: "2026-11-27", cliente: "Lead · Empresa", vendedor: "Gustavo", operacao: "Cliente Alfa", valor: 5000 }],
   alertas: [
     { severidade: "critico", tipo: "vendedor_abaixo_meta", colaborador_id: "3", mensagem: "Teste Closer está em 55% da meta de faturamento da semana" },
     { severidade: "atencao", tipo: "atraso", colaborador_id: "2", mensagem: "Teste SDR Dois chegou atrasado hoje (08:32)" },
@@ -55,7 +57,7 @@ await wb.xlsx.load(xlsx as unknown as ArrayBuffer);
 const abas = wb.worksheets.map((w) => w.name);
 const fat = wb.getWorksheet("Resumo")!.getColumn(1).values.findIndex((v) => v === "Faturamento (R$)");
 console.log(`Excel OK: ${xlsx.length} bytes, abas: ${abas.join(", ")}`);
-if (abas.length !== 8 || fat < 0) throw new Error("Excel incompleto");
+if (abas.length !== 10 || fat < 0) throw new Error("Excel incompleto");
 
 const pdf = await relatorioPdf(rel);
 writeFileSync(join(saida, "teste-relatorio.pdf"), pdf);

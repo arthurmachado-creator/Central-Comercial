@@ -10,6 +10,8 @@ export function FiltroPeriodo({
   equipes,
   pessoa,
   pessoas,
+  operacao,
+  operacoes,
 }: {
   caminho: string;
   periodo: Periodo;
@@ -18,10 +20,12 @@ export function FiltroPeriodo({
   equipes?: { id: string; nome: string }[];
   pessoa?: string;
   pessoas?: { id: string; nome: string }[];
+  operacao?: string;
+  operacoes?: string[];
 }) {
   const passo = periodo === "dia" ? 1 : periodo === "semana" ? 7 : 31;
   const link = (d: string) =>
-    `${caminho}?periodo=${periodo}&data=${d}${equipe ? `&equipe=${equipe}` : ""}${pessoa ? `&pessoa=${pessoa}` : ""}`;
+    `${caminho}?periodo=${periodo}&data=${d}${equipe ? `&equipe=${equipe}` : ""}${pessoa ? `&pessoa=${pessoa}` : ""}${operacao ? `&op=${encodeURIComponent(operacao)}` : ""}`;
   return (
     <form method="get" action={caminho} className="cartao mb-6 flex flex-wrap items-end gap-3 p-4">
       <div>
@@ -51,6 +55,15 @@ export function FiltroPeriodo({
           <select id="pessoa" name="pessoa" defaultValue={pessoa ?? ""} className="campo">
             <option value="">Todos</option>
             {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          </select>
+        </div>
+      )}
+      {operacoes && operacoes.length > 0 && (
+        <div className="min-w-[200px]">
+          <label htmlFor="op" className="rotulo">Operação</label>
+          <select id="op" name="op" defaultValue={operacao ?? ""} className="campo">
+            <option value="">Todas</option>
+            {operacoes.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         </div>
       )}

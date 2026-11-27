@@ -17,7 +17,7 @@ const vendaSchema = z.object({
   data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data da venda."),
   valor: z.string().transform(lerMoeda).refine((v) => v !== null && Number.isFinite(v) && v > 0, "Informe o valor da venda. Ex.: 12.000,00"),
   sdr_id: uuidOpc,
-  cliente_id: uuidOpc,
+  operacao: z.string().trim().min(1, "Escolha a operação para quem foi a venda.").max(120, "Nome da operação muito longo.").refine((v) => v !== "__outra", "Digite o nome da operação."),
   observacoes: z.string().trim().max(1000, "Observação muito longa.").optional().transform((v) => (v ? v : null)),
 });
 
@@ -27,7 +27,7 @@ const vendaSchema = z.object({
  */
 export async function registrarVenda(_: EstadoVenda, form: FormData): Promise<EstadoVenda> {
   const { supabase, perfil } = await exigirPerfil();
-  const chaves = ["closer_id", "lead_nome", "empresa", "data", "valor", "sdr_id", "cliente_id", "observacoes"];
+  const chaves = ["closer_id", "lead_nome", "empresa", "data", "valor", "sdr_id", "operacao", "observacoes"];
   const bruto = Object.fromEntries(chaves.map((k) => [k, (form.get(k) as string | null) ?? undefined]));
   const campos = Object.fromEntries(Object.entries(bruto).map(([k, v]) => [k, v ?? ""])) as Record<string, string>;
   const p = vendaSchema.safeParse(bruto);
@@ -41,7 +41,7 @@ export async function registrarVenda(_: EstadoVenda, form: FormData): Promise<Es
     empresa: d.empresa,
     closer_id: d.closer_id,
     sdr_id: d.sdr_id,
-    cliente_id: d.cliente_id,
+    operacao: d.operacao.replace(/\s+/g, " "),
     agendada_em: d.data,
     data_hora: timestampBR(d.data, "12:00"),
     status: "realizada",
