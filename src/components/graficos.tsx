@@ -52,8 +52,8 @@ const compacto = (v: number, moeda?: boolean) =>
 
 /** Gráfico de pizza (rosca) com legenda: valor e % de cada fatia */
 export function Pizza({
-  titulo, subtitulo, itens, moeda, rotuloTotal = "total",
-}: { titulo: string; subtitulo?: string; itens: ItemGrafico[]; moeda?: boolean; rotuloTotal?: string }) {
+  titulo, subtitulo, itens, moeda, rotuloTotal = "total", rodape,
+}: { titulo: string; subtitulo?: string; itens: ItemGrafico[]; moeda?: boolean; rotuloTotal?: string; rodape?: React.ReactNode }) {
   const lista = itens.map((i, n) => ({ ...i, valor: Math.max(0, Number(i.valor) || 0), cor: i.cor ?? SEQUENCIA[n % SEQUENCIA.length] }));
   const total = lista.reduce((a, i) => a + i.valor, 0);
   let acumulado = 0;
@@ -104,6 +104,7 @@ export function Pizza({
           </ul>
         </div>
       )}
+      {rodape}
     </section>
   );
 }
