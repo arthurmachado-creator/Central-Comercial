@@ -17,16 +17,19 @@ export type ValoresColaborador = {
   equipe_id?: string | null;
   supervisor_id?: string | null;
   ativo?: boolean;
+  admin_sistema?: boolean;
 };
 
 export function FormColaborador({
   valores,
   equipes,
   supervisores,
+  podeDefinirAdmin = false,
 }: {
   valores?: ValoresColaborador;
   equipes: { id: string; nome: string }[];
   supervisores: { id: string; nome_completo: string }[];
+  podeDefinirAdmin?: boolean;
 }) {
   const [estado, acao, pendente] = useActionState<EstadoForm, FormData>(salvarColaborador, undefined);
   const v = { ...valores, ...(estado?.campos ?? {}) } as Record<string, string | boolean | null | undefined>;
@@ -97,6 +100,16 @@ export function FormColaborador({
         <input type="checkbox" name="ativo" defaultChecked={novo ? true : v.ativo === true || v.ativo === "on"} className="h-4 w-4 accent-marca-600" />
         Colaborador ativo
       </label>
+      {podeDefinirAdmin && (
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input type="hidden" name="admin_presente" value="1" />
+          <input type="checkbox" name="admin_sistema" defaultChecked={valores?.admin_sistema ?? false} className="mt-0.5 h-4 w-4 accent-marca-600" />
+          <span>
+            <span className="font-medium">Administrador do sistema</span>
+            <span className="block text-xs text-slate-500">Pode editar os ritos da Gestão Semanal e definir outros administradores.</span>
+          </span>
+        </label>
+      )}
       <p className="text-xs text-slate-500 sm:col-span-2">
         A meta individual é definida em Metas (menu Metas e performance → Configurar metas). Sem meta individual, valem as metas da equipe e da função.
       </p>

@@ -71,15 +71,16 @@ export default async function ColaboradorPage({ params, searchParams }: { params
       <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
         <div className="flex flex-col gap-6">
           {gestor ? (
-            <section className="cartao p-6">
-              <h2 className="mb-4 font-bold">Cadastro</h2>
+            <section id="editar" className="cartao scroll-mt-6 p-6">
+              <h2 className="mb-4 font-bold">Editar usuário</h2>
               <FormColaborador
                 valores={{ ...c }}
                 equipes={(equipes.data ?? []) as { id: string; nome: string }[]}
                 supervisores={(supervisores.data ?? []) as { id: string; nome_completo: string }[]}
+                podeDefinirAdmin={perfil.admin_sistema}
               />
               <hr className="my-6 border-slate-200" />
-              <AcoesColaborador id={c.id} ativo={c.ativo} proprio={c.id === perfil.id} />
+              <AcoesColaborador id={c.id} ativo={c.ativo} proprio={c.id === perfil.id} temLogin={Boolean(c.user_id && c.email)} />
             </section>
           ) : (
             <section className="cartao p-6">

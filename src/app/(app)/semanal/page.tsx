@@ -10,6 +10,7 @@ import {
 import { CartoesSemana, type Contexto, type DadosDia } from "./cartoes-semana";
 import { RegistroDia, type Dia } from "./registro-dia";
 import { CopiarRelatorio } from "./copiar";
+import { CarrosselDia } from "./carrossel-dia";
 import { FormDecisao, AcoesDecisao } from "./decisoes";
 
 export const metadata = { title: "Gestão Semanal" };
@@ -243,7 +244,6 @@ export default async function SemanalPage({ searchParams }: { searchParams: Prom
   }
 
   const diaHoje = ((parseISO(hoje).getDay() + 6) % 7) + 1;
-  const diasHoje = semanaAtual && diaHoje <= 5 ? dias.filter((d) => d.dia === diaHoje) : [];
   const filtroDec = sp.status === "todas" ? "todas" : "abertas";
   const listaDec = filtroDec === "todas" ? decisoes : abertas;
 
@@ -325,32 +325,26 @@ export default async function SemanalPage({ searchParams }: { searchParams: Prom
           )}
 
           {abaFinal === "dia" && (
-            <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
-              <div>
-                <h2 className="mb-2 text-lg font-bold">Rito de hoje</h2>
-                {diasHoje.length ? (
-                  <CartoesSemana unico dias={diasHoje} equipeId={equipe.id} equipeNome={equipe.nome} semana={segunda} podeGerir={podeGerir} admin={perfil.admin_sistema} />
-                ) : (
-                  <div className="cartao p-6 text-sm text-slate-500">{semanaAtual ? "Hoje não tem rito: os ritos são de segunda a sexta." : "Volte para esta semana para ver o rito de hoje."}</div>
-                )}
-              </div>
-              <div className="flex flex-col gap-4">
-                <section className="cartao p-4">
-                  <h2 className="mb-1 text-lg font-bold">Checklist do dia</h2>
-                  <ul className="space-y-2 text-sm">
-                    <li><Link href="/presenca" className="font-semibold underline hover:text-marca-600">Fazer a chamada do dia</Link> <span className="text-slate-500">· presença, atrasos e faltas</span></li>
-                    <li><Link href="/rotina" className="font-semibold underline hover:text-marca-600">Encontro da rotina</Link> <span className="text-slate-500">· lista de presença da daily ou do treinamento</span></li>
-                    <li><Link href="/prospeccao" className="font-semibold underline hover:text-marca-600">Conferir a prospecção</Link> <span className="text-slate-500">· quem já lançou o dia</span></li>
-                    <li><Link href="/reunioes?periodo=dia" className="font-semibold underline hover:text-marca-600">Reuniões de hoje</Link> <span className="text-slate-500">· confirmar e atualizar o status</span></li>
-                    <li><Link href="/alertas" className="font-semibold underline hover:text-marca-600">Alertas</Link> <span className="text-slate-500">· o que precisa de ação hoje</span></li>
-                  </ul>
-                </section>
-                <section className="cartao p-4">
-                  <h2 className="mb-2 text-lg font-bold">Observação de hoje</h2>
-                  <RegistroDia unico dias={diasObs.filter((d) => d.data === hoje)} equipeId={equipe.id} podeGerir={podeGerir} />
-                  {!diasObs.some((d) => d.data === hoje) && <p className="text-sm text-slate-500">Fim de semana ou outra semana selecionada.</p>}
-                </section>
-              </div>
+            <div className="flex flex-col gap-4">
+              <CarrosselDia
+                dias={dias}
+                observacoes={diasObs}
+                inicial={semanaAtual && diaHoje <= 5 ? Math.max(0, dias.findIndex((d) => d.dia === diaHoje)) : 0}
+                equipeId={equipe.id}
+                equipeNome={equipe.nome}
+                semana={segunda}
+                podeGerir={podeGerir}
+                admin={perfil.admin_sistema}
+              />
+              <section className="cartao p-4">
+                <h2 className="mb-2 text-lg font-bold">Checklist do dia</h2>
+                <ul className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                  <li><Link href="/presenca" className="font-semibold underline hover:text-marca-600">Fazer a chamada do dia</Link> <span className="block text-slate-500">presença, atrasos e faltas</span></li>
+                  <li><Link href="/rotina" className="font-semibold underline hover:text-marca-600">Encontro da rotina</Link> <span className="block text-slate-500">lista de presença da daily ou do treinamento</span></li>
+                  <li><Link href="/reunioes?periodo=dia" className="font-semibold underline hover:text-marca-600">Reuniões de hoje</Link> <span className="block text-slate-500">confirmar e atualizar o status</span></li>
+                  <li><Link href="/alertas" className="font-semibold underline hover:text-marca-600">Alertas</Link> <span className="block text-slate-500">o que precisa de ação hoje</span></li>
+                </ul>
+              </section>
             </div>
           )}
 

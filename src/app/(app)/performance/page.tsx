@@ -5,6 +5,7 @@ import { Aviso } from "@/components/aviso";
 import { FiltroPeriodo, corSemaforo } from "@/components/filtro-periodo";
 import { ehDataISO, ehUUID, hojeISO, intervalo, moeda, num, pct, type Periodo } from "@/lib/formato";
 import { ROTULO_FUNCAO, ROTULO_METRICA, type Funcao } from "@/lib/rotulos";
+import { Individual } from "./individual";
 
 export const metadata = { title: "Performance" };
 
@@ -21,6 +22,8 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
   const equipe = ehUUID(sp.equipe) ? sp.equipe : "";
   const { inicio, fim, rotulo } = intervalo(periodo, data);
   const lider = ehLider(perfil);
+  // Colaborador vê sempre o próprio desempenho; líder escolhe a pessoa no filtro
+  const pessoa = lider ? (ehUUID(sp.pessoa) ? sp.pessoa : "") : perfil.id;
   // Num período em andamento, a meta é comparada só até hoje (dias úteis já passados)
   const hoje = hojeISO();
   const fimCalculo = fim > hoje && inicio <= hoje ? hoje : fim;
@@ -61,9 +64,12 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
         descricao={`${rotulo.charAt(0).toUpperCase() + rotulo.slice(1)}${fimCalculo !== fim ? " · comparado até hoje" : ""}`}
         acoes={<Link href="/metas" className="botao-secundario">{perfil.nivel_acesso === "gestor" ? "Configurar metas" : "Ver metas"}</Link>}
       />
-      <FiltroPeriodo caminho="/performance" periodo={periodo} data={data} equipe={equipe} equipes={lider ? equipes ?? [] : undefined} />
+      <FiltroPeriodo caminho="/performance" periodo={periodo} data={data} equipe={equipe} equipes={lider ? equipes ?? [] : undefined} pessoa={lider ? pessoa : undefined} pessoas={lider ? (semMetaRaw ?? []).map((c) => ({ id: c.id, nome: c.nome_completo })).sort((a, b) => a.nome.localeCompare(b.nome)) : undefined} />
+      {pessoa && <Individual supabase={supabase} pessoa={pessoa} inicio={inicio} fim={fimCalculo} metas={linhas.filter((l) => l.colaborador_id === pessoa)} lider={lider} />}
       {error && <div className="mb-4"><Aviso tipo="erro">Não foi possível calcular. Confira se o arquivo 0006 do banco foi rodado no Supabase.</Aviso></div>}
 
+      {!pessoa && (
+      <>
       <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="cartao p-4"><p className="rotulo">Atingimento médio</p><p className="font-display text-4xl text-slate-900">{pct(mediaTime)}</p></div>
         <div className="cartao p-4"><p className="rotulo">Na meta</p><p className="font-display text-4xl text-emerald-700">{cont.verde}</p><p className="text-xs text-slate-500">100% ou mais</p></div>
@@ -112,7 +118,10 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
         </section>
       )}
 
-      {lider && semMeta.length > 0 && (
+      </>
+      )}
+
+      {lider && !pessoa && semMeta.length > 0 && (
         <p className="mt-6 text-sm text-slate-500">
           Sem nenhuma meta no período: {semMeta.map((s) => `${s.nome_completo} (${ROTULO_FUNCAO[s.funcao as Funcao]})`).join(", ")}.
         </p>

@@ -23,7 +23,7 @@ export type DadosDia = {
   autor?: string | null;
 };
 
-function Lapis() {
+export function Lapis() {
   return (
     <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true">
       <path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25Zm17.7-10.2a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z" />
@@ -67,7 +67,7 @@ function FormModelo({ m, aoSalvar }: { m: ModeloRito; aoSalvar: () => void }) {
 }
 
 /** Edição rápida no próprio card: nome e descrição */
-function FormCartao({ m, fechar }: { m: ModeloRito; fechar: () => void }) {
+export function FormCartao({ m, fechar }: { m: ModeloRito; fechar: () => void }) {
   const [estado, acao, pendente] = useActionState<EstadoSemanal, FormData>(editarCartao, undefined);
   useEffect(() => {
     if (estado?.ok) fechar();
@@ -131,7 +131,7 @@ function FormRito({ d, equipeId, semana, aoSalvar }: { d: DadosDia; equipeId: st
   );
 }
 
-function JanelaRito({
+export function JanelaRito({
   d, equipeId, equipeNome, semana, podeGerir, admin, fechar,
 }: { d: DadosDia; equipeId: string; equipeNome: string; semana: string; podeGerir: boolean; admin: boolean; fechar: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);

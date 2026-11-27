@@ -6,11 +6,11 @@ import { Aviso } from "@/components/aviso";
 import { dataBR } from "@/lib/formato";
 import { FUNCOES, ROTULO_FUNCAO, ROTULO_NIVEL_CURTO, type Funcao, type Nivel } from "@/lib/rotulos";
 
-export const metadata = { title: "Colaboradores" };
+export const metadata = { title: "Admin" };
 
 type Linha = {
   id: string; nome_completo: string; email: string | null; cargo: string | null; funcao: Funcao; nivel_acesso: Nivel;
-  data_admissao: string | null; ativo: boolean; user_id: string | null;
+  data_admissao: string | null; ativo: boolean; user_id: string | null; admin_sistema?: boolean;
   equipe: { nome: string } | null; supervisor: { nome_completo: string } | null;
 };
 
@@ -25,7 +25,7 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
 
   let q = supabase
     .from("colaboradores")
-    .select("id, nome_completo, email, cargo, funcao, nivel_acesso, data_admissao, ativo, user_id, equipe:equipe_id(nome), supervisor:supervisor_id(nome_completo)")
+    .select("id, nome_completo, email, cargo, funcao, nivel_acesso, data_admissao, ativo, user_id, admin_sistema, equipe:equipe_id(nome), supervisor:supervisor_id(nome_completo)")
     .order("nome_completo");
   if (busca) q = q.ilike("nome_completo", `%${busca.replace(/[%_]/g, "")}%`);
   if (funcao) q = q.eq("funcao", funcao);
@@ -40,8 +40,8 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
   return (
     <>
       <Cabecalho
-        titulo="Colaboradores"
-        descricao={gestor ? "Cadastro, acesso e histórico de cada pessoa do time." : "Pessoas da sua equipe."}
+        titulo={gestor ? "Admin" : "Equipe"}
+        descricao={gestor ? "Usuários do sistema: cadastro, nível de acesso, login e status. Clique em Editar para alterar uma pessoa." : "Pessoas da sua equipe."}
         acoes={gestor && <Link href="/equipe/novo" className="botao-primario">Novo colaborador</Link>}
       />
       {sp.excluido && <div className="mb-4"><Aviso tipo="sucesso">Colaborador excluído.</Aviso></div>}
@@ -90,7 +90,7 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
           <div className="overflow-x-auto">
             <table className="tabela">
               <thead>
-                <tr><th>Nome</th><th>Função</th><th>Equipe</th><th>Supervisor</th><th>Admissão</th><th>Acesso</th><th>Status</th></tr>
+                <tr><th>Nome</th><th>Função</th><th>Equipe</th><th>Supervisor</th><th>Admissão</th><th>Acesso</th><th>Status</th><th /></tr>
               </thead>
               <tbody>
                 {linhas.map((c) => (
@@ -107,7 +107,8 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
                       {ROTULO_NIVEL_CURTO[c.nivel_acesso]}
                       <span className="block text-xs text-slate-500">{c.user_id ? "Login criado" : c.email ? "Aguardando primeiro acesso" : "Sem e-mail"}</span>
                     </td>
-                    <td><span className={c.ativo ? "selo-verde" : "selo-cinza"}>{c.ativo ? "Ativo" : "Inativo"}</span></td>
+                    <td><span className={c.ativo ? "selo-verde" : "selo-cinza"}>{c.ativo ? "Ativo" : "Inativo"}</span>{c.admin_sistema && <span className="selo-azul ml-1">Admin</span>}</td>
+                    <td className="text-right"><Link href={`/equipe/${c.id}#editar`} className="botao-secundario px-3 py-1.5">{gestor ? "Editar" : "Ver"}</Link></td>
                   </tr>
                 ))}
               </tbody>

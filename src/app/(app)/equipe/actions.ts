@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigirGestor } from "@/lib/sessao";
@@ -40,7 +41,7 @@ const colaboradorSchema = z.object({
 });
 
 export async function salvarColaborador(_: EstadoForm, form: FormData): Promise<EstadoForm> {
-  const { supabase } = await exigirGestor();
+  const { supabase, perfil } = await exigirGestor();
   const bruto = Object.fromEntries(
     ["id", "nome_completo", "email", "telefone", "cargo", "funcao", "nivel_acesso", "data_admissao", "equipe_id", "supervisor_id", "ativo"].map((k) => [
       k,
@@ -51,7 +52,11 @@ export async function salvarColaborador(_: EstadoForm, form: FormData): Promise<
   const p = colaboradorSchema.safeParse(bruto);
   if (!p.success) return { erro: p.error.issues[0].message, campos };
 
-  const { id, ...dados } = p.data;
+  const { id, ...base } = p.data;
+  // Só o administrador do sistema vê e muda a caixa "Administrador do sistema"
+  const dados = perfil.admin_sistema && form.has("admin_presente") ? { ...base, admin_sistema: form.get("admin_sistema") === "on" } : base;
+  if ("admin_sistema" in dados && id === perfil.id && !dados.admin_sistema)
+    return { erro: "Você não pode tirar o próprio acesso de administrador.", campos };
   if (dados.nivel_acesso !== "colaborador" && !dados.email)
     return { erro: "Gestores e supervisores precisam de e-mail para entrar no sistema.", campos };
   if (id && dados.supervisor_id === id) return { erro: "A pessoa não pode ser supervisora de si mesma.", campos };
@@ -67,6 +72,25 @@ export async function salvarColaborador(_: EstadoForm, form: FormData): Promise<
   if (error) return { erro: mensagemErro(error), campos };
   revalidatePath("/equipe");
   redirect(`/equipe/${data.id}?criado=1`);
+}
+
+/** Envia à pessoa o e-mail com o link para criar uma senha nova (gestor) */
+export async function enviarLinkSenha(id: string): Promise<EstadoForm> {
+  const { supabase } = await exigirGestor();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { erro: "Colaborador inválido." };
+  const { data: c } = await supabase.from("colaboradores").select("email, user_id").eq("id", id).maybeSingle();
+  if (!c?.email) return { erro: "Este colaborador não tem e-mail cadastrado." };
+  if (!c.user_id) return { erro: "Esta pessoa ainda não criou o acesso. Peça para ela entrar em “Primeiro acesso” com este e-mail." };
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const origem = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}`;
+  const { error } = await supabase.auth.resetPasswordForEmail(c.email, { redirectTo: `${origem}/auth/confirmar?proximo=/nova-senha` });
+  if (error) {
+    if ((error.code ?? "").includes("rate_limit") || error.message.toLowerCase().includes("rate limit"))
+      return { erro: "Muitos e-mails enviados em pouco tempo. Aguarde alguns minutos e tente de novo." };
+    return { erro: "Não foi possível enviar o e-mail. Confira o serviço de e-mail (SMTP) no Supabase." };
+  }
+  return { ok: `Link enviado para ${c.email}. A pessoa clica nele e cria a senha nova.` };
 }
 
 export async function alternarAtivo(id: string, ativo: boolean): Promise<EstadoForm> {

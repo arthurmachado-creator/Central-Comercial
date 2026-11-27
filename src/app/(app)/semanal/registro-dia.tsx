@@ -7,7 +7,7 @@ import { Aviso } from "@/components/aviso";
 
 export type Dia = { data: string; rotulo: string; observacao: string | null; autor: string | null };
 
-function JanelaDia({ dia, equipeId, podeGerir, fechar }: { dia: Dia; equipeId: string; podeGerir: boolean; fechar: () => void }) {
+export function JanelaDia({ dia, equipeId, podeGerir, fechar }: { dia: Dia; equipeId: string; podeGerir: boolean; fechar: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [estado, acao, pendente] = useActionState<EstadoSemanal, FormData>(salvarObservacao, undefined);
   useEffect(() => {
@@ -33,7 +33,6 @@ function JanelaDia({ dia, equipeId, podeGerir, fechar }: { dia: Dia; equipeId: s
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
           <Link href={`/presenca?data=${dia.data}`} className="botao-secundario px-3 py-1.5">Presença do dia</Link>
-          <Link href={`/prospeccao?data=${dia.data}`} className="botao-secundario px-3 py-1.5">Prospecção do dia</Link>
           <Link href={`/reunioes?periodo=dia&data=${dia.data}`} className="botao-secundario px-3 py-1.5">Reuniões do dia</Link>
           <Link href={`/?periodo=dia&data=${dia.data}&equipe=${equipeId}`} className="botao-secundario px-3 py-1.5">Resultados do dia</Link>
         </div>

@@ -12,7 +12,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ];
   const f = perfil.funcao;
   if (perfil.nivel_acesso === "colaborador") {
-    if (f === "sdr" || f === "vendedor") itens.push({ href: "/prospeccao", rotulo: "Minha prospecção", icone: "prospeccao" });
     itens.push({ href: "/reunioes", rotulo: "Reuniões", icone: "reunioes" });
     if (f === "sdr") itens.push({ href: "/sdr", rotulo: "Meus números", icone: "sdr" });
     if (f === "closer" || f === "vendedor") itens.push({ href: "/vendas", rotulo: "Minhas vendas", icone: "vendas" });
@@ -26,14 +25,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     itens.push({ href: "/semanal", rotulo: "Gestão Semanal", icone: "semanal" });
     itens.push({ href: "/alertas", rotulo: "Alertas", icone: "alertas" });
     itens.push({ href: "/performance", rotulo: "Metas e performance", icone: "metas" });
-    itens.push({ href: "/prospeccao", rotulo: "Prospecção", icone: "prospeccao" });
     itens.push({ href: "/reunioes", rotulo: "Reuniões", icone: "reunioes" });
     itens.push({ href: "/sdr", rotulo: "Painel dos SDRs", icone: "sdr" });
     itens.push({ href: "/vendas", rotulo: "Vendas", icone: "vendas" });
     itens.push({ href: "/relatorios", rotulo: "Relatórios", icone: "relatorios" });
     itens.push({ href: "/presenca", rotulo: "Presença", icone: "presenca" });
     itens.push({ href: "/treinamentos", rotulo: "Treinamentos", icone: "treinamento" });
-    itens.push({ href: "/equipe", rotulo: "Colaboradores", icone: "equipe" });
+    itens.push({ href: "/equipe", rotulo: "Admin", icone: "equipe" });
     itens.push({ href: "/equipes", rotulo: "Equipes", icone: "grupos" });
     if (perfil.nivel_acesso === "gestor") itens.push({ href: "/cadastros", rotulo: "Cadastros", icone: "cadastros" });
   }

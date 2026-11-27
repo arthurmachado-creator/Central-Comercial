@@ -1,22 +1,27 @@
 import Link from "next/link";
 import { hojeISO, somarDias, type Periodo } from "@/lib/formato";
 
-/** Filtro de período (dia/semana/mês) + equipe, com navegação anterior/próximo */
+/** Filtro de período (dia/semana/mês) + equipe (+ colaborador, opcional), com navegação anterior/próximo */
 export function FiltroPeriodo({
   caminho,
   periodo,
   data,
   equipe,
   equipes,
+  pessoa,
+  pessoas,
 }: {
   caminho: string;
   periodo: Periodo;
   data: string;
   equipe: string;
   equipes?: { id: string; nome: string }[];
+  pessoa?: string;
+  pessoas?: { id: string; nome: string }[];
 }) {
   const passo = periodo === "dia" ? 1 : periodo === "semana" ? 7 : 31;
-  const link = (d: string) => `${caminho}?periodo=${periodo}&data=${d}${equipe ? `&equipe=${equipe}` : ""}`;
+  const link = (d: string) =>
+    `${caminho}?periodo=${periodo}&data=${d}${equipe ? `&equipe=${equipe}` : ""}${pessoa ? `&pessoa=${pessoa}` : ""}`;
   return (
     <form method="get" action={caminho} className="cartao mb-6 flex flex-wrap items-end gap-3 p-4">
       <div>
@@ -37,6 +42,15 @@ export function FiltroPeriodo({
           <select id="equipe" name="equipe" defaultValue={equipe} className="campo">
             <option value="">Todas</option>
             {equipes.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
+          </select>
+        </div>
+      )}
+      {pessoas && (
+        <div className="min-w-[220px]">
+          <label htmlFor="pessoa" className="rotulo">Colaborador</label>
+          <select id="pessoa" name="pessoa" defaultValue={pessoa ?? ""} className="campo">
+            <option value="">Todos</option>
+            {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
           </select>
         </div>
       )}

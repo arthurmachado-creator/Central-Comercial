@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { alternarAtivo, excluirColaborador, type EstadoForm } from "../actions";
+import { alternarAtivo, enviarLinkSenha, excluirColaborador, type EstadoForm } from "../actions";
 import { Aviso } from "@/components/aviso";
 
-export function AcoesColaborador({ id, ativo, proprio }: { id: string; ativo: boolean; proprio: boolean }) {
+export function AcoesColaborador({ id, ativo, proprio, temLogin = false }: { id: string; ativo: boolean; proprio: boolean; temLogin?: boolean }) {
   const [confirmar, setConfirmar] = useState(false);
   const [estado, setEstado] = useState<EstadoForm>();
   const [pendente, iniciar] = useTransition();
@@ -12,6 +12,11 @@ export function AcoesColaborador({ id, ativo, proprio }: { id: string; ativo: bo
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
+        {temLogin && ativo && (
+          <button type="button" className="botao-secundario" disabled={pendente} onClick={() => iniciar(async () => setEstado(await enviarLinkSenha(id)))} title="Manda um e-mail para a pessoa criar uma senha nova">
+            Enviar link para criar senha
+          </button>
+        )}
         <button
           type="button"
           className="botao-secundario"
