@@ -87,6 +87,23 @@ export async function mudarDecisao(id: string, status: "aberta" | "cumprida" | "
   return { ok: "Atualizado.", salvoEm: Date.now() };
 }
 
+/** Lápis do card: o administrador edita só o nome e a descrição do rito */
+export async function editarCartao(_: EstadoSemanal, form: FormData): Promise<EstadoSemanal> {
+  const { supabase, perfil } = await exigirPerfil();
+  if (!perfil.admin_sistema) return { erro: "Só o administrador do sistema ajusta os ritos da semana." };
+  const dia = Number(form.get("dia_semana"));
+  const nome = String(form.get("nome") ?? "").trim();
+  const objetivo = String(form.get("objetivo") ?? "").trim();
+  if (!(dia >= 1 && dia <= 5)) return { erro: "Rito inválido." };
+  if (nome.length < 2 || nome.length > 60) return { erro: "O nome precisa ter de 2 a 60 caracteres." };
+  if (objetivo.length > 300) return { erro: "A descrição passou de 300 caracteres." };
+  const { data, error } = await supabase.from("ritos_modelo").update({ nome, objetivo }).eq("dia_semana", dia).select("dia_semana");
+  if (error) return { erro: mensagemErro(error) };
+  if (!data?.length) return { erro: "Só o administrador do sistema ajusta os ritos da semana." };
+  revalidar();
+  return { ok: "Card atualizado.", salvoEm: Date.now() };
+}
+
 /** Lápis do administrador: edita nome, objetivo, passos do guia e campos de um rito */
 export async function editarModelo(_: EstadoSemanal, form: FormData): Promise<EstadoSemanal> {
   const { supabase, perfil } = await exigirPerfil();

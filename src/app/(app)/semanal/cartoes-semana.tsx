@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { salvarRito, apagarRito, editarModelo, type EstadoSemanal } from "./actions";
+import { salvarRito, apagarRito, editarModelo, editarCartao, type EstadoSemanal } from "./actions";
 import { Aviso } from "@/components/aviso";
-import { DIAS_SEMANA, SELO_SITUACAO, type ModeloRito, type RegistroRito, type SituacaoRito } from "@/lib/semanal";
+import { DIAS_SEMANA, SELO_SITUACAO, fmtDiaMes, type ModeloRito, type RegistroRito, type SituacaoRito } from "@/lib/semanal";
+
+/** Chave das observações livres do rito dentro das respostas */
+const OBS = "obs";
 
 export type Contexto = { titulo: string; texto?: string; itens?: string[]; link?: { href: string; rotulo: string } };
 export type DadosDia = {
@@ -63,6 +66,28 @@ function FormModelo({ m, aoSalvar }: { m: ModeloRito; aoSalvar: () => void }) {
   );
 }
 
+/** Edição rápida no próprio card: nome e descrição */
+function FormCartao({ m, fechar }: { m: ModeloRito; fechar: () => void }) {
+  const [estado, acao, pendente] = useActionState<EstadoSemanal, FormData>(editarCartao, undefined);
+  useEffect(() => {
+    if (estado?.ok) fechar();
+  }, [estado, fechar]);
+  return (
+    <form action={acao} className="mt-2 flex flex-1 flex-col gap-2">
+      <input type="hidden" name="dia_semana" value={m.dia_semana} />
+      <label htmlFor={`card-nome-${m.dia_semana}`} className="sr-only">Nome do rito</label>
+      <input id={`card-nome-${m.dia_semana}`} name="nome" defaultValue={m.nome} required maxLength={60} autoFocus className="campo py-1.5 font-bold" />
+      <label htmlFor={`card-obj-${m.dia_semana}`} className="sr-only">Descrição do card</label>
+      <textarea id={`card-obj-${m.dia_semana}`} name="objetivo" defaultValue={m.objetivo} rows={4} maxLength={300} className="campo py-1.5 text-sm" />
+      {estado?.erro && <p role="alert" className="text-xs text-red-700">{estado.erro}</p>}
+      <div className="mt-auto flex gap-2 pt-2">
+        <button className="botao-primario px-3 py-1.5" disabled={pendente}>{pendente ? "Salvando…" : "Salvar"}</button>
+        <button type="button" className="botao-secundario px-3 py-1.5" onClick={fechar}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
 function FormRito({ d, equipeId, semana, aoSalvar }: { d: DadosDia; equipeId: string; semana: string; aoSalvar: () => void }) {
   const [estado, acao, pendente] = useActionState<EstadoSemanal, FormData>(salvarRito, undefined);
   useEffect(() => {
@@ -86,6 +111,18 @@ function FormRito({ d, equipeId, semana, aoSalvar }: { d: DadosDia; equipeId: st
           />
         </div>
       ))}
+      <div className="border-t border-slate-200 pt-3">
+        <label htmlFor={`${d.dia}-${OBS}`} className="rotulo normal-case tracking-normal text-slate-700">Observações</label>
+        <textarea
+          id={`${d.dia}-${OBS}`}
+          name={`campo_${OBS}`}
+          defaultValue={d.registro?.respostas[OBS] ?? ""}
+          rows={3}
+          maxLength={2000}
+          className="campo"
+          placeholder="Anotações livres sobre este rito: quem participou, clima do time, o que chamou atenção."
+        />
+      </div>
       {estado?.erro && <Aviso tipo="erro">{estado.erro}</Aviso>}
       <div>
         <button className="botao-primario" disabled={pendente}>{pendente ? "Salvando…" : d.registro ? "Salvar alterações" : "Registrar rito"}</button>
@@ -171,6 +208,12 @@ function JanelaRito({
                   <dd className="whitespace-pre-line text-slate-900">{d.registro!.respostas[c.id]}</dd>
                 </div>
               ))}
+              {d.registro.respostas[OBS] && (
+                <div className="border-t border-emerald-200 pt-3">
+                  <dt className="font-semibold text-slate-700">Observações</dt>
+                  <dd className="whitespace-pre-line text-slate-900">{d.registro.respostas[OBS]}</dd>
+                </div>
+              )}
             </dl>
             {podeGerir && (
               <div className="mt-3 flex flex-wrap gap-2">
@@ -209,24 +252,50 @@ export function CartoesSemana({
   dias, equipeId, equipeNome, semana, podeGerir, admin,
 }: { dias: DadosDia[]; equipeId: string; equipeNome: string; semana: string; podeGerir: boolean; admin: boolean }) {
   const [aberto, setAberto] = useState<number | null>(null);
+  const [editando, setEditando] = useState<number | null>(null);
   const atual = dias.find((d) => d.dia === aberto);
   return (
     <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {dias.map((d) => {
           const [cls, rot] = SELO_SITUACAO[d.situacao];
+          const temObs = Boolean(d.registro?.respostas[OBS]);
           return (
-            <article key={d.dia} className={`cartao flex min-h-[220px] flex-col p-4 ${d.situacao === "hoje" ? "border-amber-400" : ""}`}>
+            <article key={d.dia} className={`cartao flex min-h-[220px] flex-col p-4 ${d.situacao === "hoje" ? "border-amber-400" : ""} ${editando === d.dia ? "border-marca-600" : ""}`}>
               <div className="flex items-start justify-between gap-2">
-                <span className="text-xs text-slate-500">{DIAS_SEMANA[d.dia]}, {d.dataCurta}</span>
-                <span className={cls}>{rot}</span>
+                <span className="text-xs text-slate-500">{DIAS_SEMANA[d.dia]}, {fmtDiaMes(d.data)}</span>
+                <span className="flex items-center gap-1">
+                  <span className={cls}>{rot}</span>
+                  {admin && editando !== d.dia && (
+                    <button
+                      type="button"
+                      onClick={() => setEditando(d.dia)}
+                      className="rounded-md p-1 text-slate-500 hover:bg-slate-50 hover:text-marca-600"
+                      title="Editar nome e descrição deste card"
+                      aria-label={`Editar o card ${d.modelo.nome}`}
+                    >
+                      <Lapis />
+                    </button>
+                  )}
+                </span>
               </div>
-              <h3 className="mt-2 text-lg font-bold leading-snug">{d.modelo.nome}</h3>
-              <p className="mt-2 text-sm text-slate-500">{d.modelo.objetivo}</p>
-              {d.detalheCard && <p className="mt-2 text-xs text-slate-500">{d.detalheCard}</p>}
-              <div className="mt-auto pt-4">
-                <button type="button" className="botao-secundario px-4" onClick={() => setAberto(d.dia)}>Abrir</button>
-              </div>
+              {editando === d.dia ? (
+                <FormCartao m={d.modelo} fechar={() => setEditando(null)} />
+              ) : (
+                <>
+                  <h3 className="mt-2 text-lg font-bold leading-snug">{d.modelo.nome}</h3>
+                  <p className="mt-2 text-sm text-slate-500">{d.modelo.objetivo}</p>
+                  {d.detalheCard && <p className="mt-2 text-xs text-slate-500">{d.detalheCard}</p>}
+                  {temObs && (
+                    <p className="mt-2 line-clamp-2 rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-700" title={d.registro!.respostas[OBS]}>
+                      <span className="font-semibold">Obs.:</span> {d.registro!.respostas[OBS]}
+                    </p>
+                  )}
+                  <div className="mt-auto pt-4">
+                    <button type="button" className="botao-secundario px-4" onClick={() => setAberto(d.dia)}>Abrir</button>
+                  </div>
+                </>
+              )}
             </article>
           );
         })}

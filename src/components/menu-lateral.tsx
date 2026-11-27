@@ -85,7 +85,7 @@ export function MenuLateral({ itens, nome, nivel, sair }: { itens: ItemMenu[]; n
           <aside id="menu-movel" className="relative h-[100dvh] w-72 max-w-[85vw] border-r border-slate-200 bg-black">{conteudo}</aside>
         </div>
       )}
-      <aside className="fixed inset-y-0 left-0 hidden h-[100dvh] w-64 border-r border-slate-200 bg-black lg:block">{conteudo}</aside>
+      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-slate-200 bg-black lg:block">{conteudo}</aside>
     </>
   );
 }

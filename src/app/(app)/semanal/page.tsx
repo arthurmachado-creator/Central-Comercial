@@ -130,7 +130,10 @@ export default async function SemanalPage({ searchParams }: { searchParams: Prom
   const respostasDe = (dia: number) => {
     const reg = registros.get(dia);
     const m = modeloDe.get(dia);
-    return reg && m ? m.campos.filter((c) => reg.respostas[c.id]).map((c) => `${c.rotulo}: ${reg.respostas[c.id]}`) : [];
+    if (!reg || !m) return [];
+    const linhas = m.campos.filter((c) => reg.respostas[c.id]).map((c) => `${c.rotulo}: ${reg.respostas[c.id]}`);
+    if (reg.respostas.obs) linhas.push(`Observações: ${reg.respostas.obs}`);
+    return linhas;
   };
   const abertas = decisoes.filter((d) => d.status === "aberta");
 
