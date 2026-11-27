@@ -24,7 +24,7 @@ for (const p of ["/login", "/primeiro-acesso", "/esqueci-senha"]) {
   const login = await (await pega("/login")).text();
   espera(login.includes("/esqueci-senha"), "tela de login tem o link 'Esqueci minha senha'");
 }
-const internas = ["/nova-senha", "/","/equipe", "/presenca", "/rotina", "/reunioes", "/sdr", "/vendas", "/metas", "/performance", "/alertas", "/lideranca", "/relatorios", "/cadastros", "/treinamentos"];
+const internas = ["/nova-senha", "/semanal", "/", "/equipe", "/presenca", "/rotina", "/reunioes", "/sdr", "/vendas", "/metas", "/performance", "/alertas", "/lideranca", "/relatorios", "/cadastros", "/treinamentos"];
 for (const p of internas) {
   const r = await pega(p);
   espera([302, 303, 307, 308].includes(r.status) && (r.headers.get("location") ?? "").includes("/login"), `${p} sem login vai para /login`, `${r.status} ${r.headers.get("location")}`);

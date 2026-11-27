@@ -42,6 +42,8 @@ await db.exec(migracao("0006_metas_alertas.sql"));
 await db.exec(migracao("0006_metas_alertas.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0007_gestao_lider.sql"));
 await db.exec(migracao("0007_gestao_lider.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0008_gestao_semanal.sql"));
+await db.exec(migracao("0008_gestao_semanal.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -296,6 +298,39 @@ await como(uSup, () => q("insert into registros_lider (colaborador_id, tipo, tit
 const advSdr = await como(uSdr1, () => q("select count(*)::int n from registros_lider where tipo = 'advertencia'"));
 espera(advSdr[0].n === 0, "registro marcado como não visível fica oculto para o colaborador");
 await deveFalhar("supervisor não apaga histórico", async () => { const r = await como(uSup, () => q("delete from registros_lider_historico where registro_id = $1 returning id", [plano.id])); if (!r.length) throw new Error("row-level security (0 linhas)"); }, "row-level security");
+
+console.log("\n15. Gestão Semanal");
+const [adm] = await q("select admin_sistema from colaboradores where id = $1", [g.id]);
+espera(adm.admin_sistema === true, "o primeiro gestor é o administrador do sistema");
+const ritos = await como(uSdr1, () => q("select dia_semana, nome from ritos_modelo order by dia_semana"));
+espera(ritos.length === 5 && ritos[0].nome === "Kick-off" && ritos[4].nome === "Fechamento da semana", "5 ritos padrão (sem duplicar ao rodar 2 vezes), visíveis para todos", JSON.stringify(ritos));
+await como(uGestor, () => q("update ritos_modelo set nome = 'Kick-off da semana' where dia_semana = 1"));
+const [rn] = await q("select nome, atualizado_por from ritos_modelo where dia_semana = 1");
+espera(rn.nome === "Kick-off da semana" && rn.atualizado_por === g.id, "administrador edita o rito (e fica registrado quem editou)");
+const supEdita = await como(uSup, () => q("update ritos_modelo set nome = 'Outro' where dia_semana = 1 returning dia_semana"));
+espera(supEdita.length === 0, "supervisor não edita os ritos");
+await como(uGestor, async () => {
+  const [g2] = await q("insert into colaboradores (nome_completo, email, funcao, nivel_acesso) values ('Gestor Dois','g2@empresa.com','gestor','gestor') returning id");
+  ids.g2 = g2.id;
+});
+const uG2 = await cadastrar("g2@empresa.com", "Gestor Dois");
+const g2Edita = await como(uG2, () => q("update ritos_modelo set nome = 'Outro' where dia_semana = 1 returning dia_semana"));
+espera(g2Edita.length === 0, "outro gestor (não administrador) não edita os ritos");
+await deveFalhar("gestor comum não se torna administrador", () => como(uG2, () => q("update colaboradores set admin_sistema = true where id = $1", [ids.g2])), "SEM_PERMISSAO");
+
+await como(uSup, () => q("insert into ritos_registro (equipe_id, semana, dia_semana, respostas) values ($1, '2026-11-23', 1, $2)", [ids.eA, { c1: "Bater 20 reuniões", c2: "4 por dia" }]));
+passou("supervisor registra o kick-off da própria equipe");
+await deveFalhar("supervisor não registra rito de outra equipe", () => como(uSup, () => q("insert into ritos_registro (equipe_id, semana, dia_semana) values ($1, '2026-11-23', 1)", [ids.eB])), "row-level security");
+await deveFalhar("semana precisa começar na segunda", () => como(uGestor, () => q("insert into ritos_registro (equipe_id, semana, dia_semana) values ($1, '2026-11-24', 2)", [ids.eA])), "check");
+await deveFalhar("SDR não registra rito", () => como(uSdr1, () => q("insert into ritos_registro (equipe_id, semana, dia_semana) values ($1, '2026-11-23', 2)", [ids.eA])), "row-level security");
+const sdrVeRito = await como(uSdr1, () => q("select respostas ->> 'c1' foco from ritos_registro"));
+espera(sdrVeRito.length === 1 && sdrVeRito[0].foco === "Bater 20 reuniões", "SDR acompanha (só lê) a semana da própria equipe");
+await como(uSup, () => q("insert into observacoes_dia (equipe_id, data, texto) values ($1, '2026-11-23', 'Time animado')", [ids.eA]));
+await como(uSup, () => q("insert into decisoes (equipe_id, dia_semana, texto, responsavel, prazo) values ($1, 3, 'Ligar só à tarde para o cliente B', 'Sara', '2026-11-27')", [ids.eA]));
+const [dec] = await q("select criado_por, status from decisoes");
+espera(dec.criado_por === ids.sup && dec.status === "aberta", "decisão registrada como aberta, com autor");
+const supVeB = await como(uSup, () => q("select count(*)::int n from ritos_registro where equipe_id = $1", [ids.eB]));
+espera(supVeB[0].n === 0, "supervisor não vê a semana de outra equipe");
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

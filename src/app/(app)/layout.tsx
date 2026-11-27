@@ -17,18 +17,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     if (f === "sdr") itens.push({ href: "/sdr", rotulo: "Meus números", icone: "sdr" });
     if (f === "closer" || f === "vendedor") itens.push({ href: "/vendas", rotulo: "Minhas vendas", icone: "vendas" });
     itens.push({ href: "/performance", rotulo: "Minhas metas", icone: "metas" });
+    itens.push({ href: "/semanal", rotulo: "Semana da equipe", icone: "semanal" });
     itens.push({ href: "/lideranca", rotulo: "Meu desenvolvimento", icone: "lideranca" });
     itens.push({ href: "/presenca/relatorio", rotulo: "Minha presença", icone: "presenca" });
     itens.push({ href: "/treinamentos", rotulo: "Treinamentos", icone: "treinamento" });
     itens.push({ href: `/equipe/${perfil.id}`, rotulo: "Meu cadastro", icone: "equipe" });
   } else {
+    itens.push({ href: "/semanal", rotulo: "Gestão Semanal", icone: "semanal" });
     itens.push({ href: "/alertas", rotulo: "Alertas", icone: "alertas" });
     itens.push({ href: "/performance", rotulo: "Metas e performance", icone: "metas" });
     itens.push({ href: "/prospeccao", rotulo: "Prospecção", icone: "prospeccao" });
     itens.push({ href: "/reunioes", rotulo: "Reuniões", icone: "reunioes" });
     itens.push({ href: "/sdr", rotulo: "Painel dos SDRs", icone: "sdr" });
     itens.push({ href: "/vendas", rotulo: "Vendas", icone: "vendas" });
-    itens.push({ href: "/lideranca", rotulo: "Gestão do líder", icone: "lideranca" });
     itens.push({ href: "/relatorios", rotulo: "Relatórios", icone: "relatorios" });
     itens.push({ href: "/presenca", rotulo: "Presença", icone: "presenca" });
     itens.push({ href: "/treinamentos", rotulo: "Treinamentos", icone: "treinamento" });

@@ -10,6 +10,7 @@ export type Perfil = {
   funcao: Funcao;
   nivel_acesso: Nivel;
   equipe_id: string | null;
+  admin_sistema: boolean;
 };
 
 function idDoToken(token: string | undefined): { id: string } | null {
@@ -33,12 +34,13 @@ export const obterSessao = cache(async () => {
   // Lê só o id (campo "sub") do token, sem tocar em session.user — que gera um aviso a cada página.
   const user = idDoToken(session?.access_token);
   if (!user) return { supabase, user: null, perfil: null as Perfil | null };
-  const { data } = await supabase
-    .from("colaboradores")
-    .select("id, nome_completo, email, funcao, nivel_acesso, equipe_id")
-    .eq("user_id", user.id)
-    .eq("ativo", true)
-    .maybeSingle();
+  const campos = "id, nome_completo, email, funcao, nivel_acesso, equipe_id";
+  let { data, error } = await supabase.from("colaboradores").select(`${campos}, admin_sistema`).eq("user_id", user.id).eq("ativo", true).maybeSingle();
+  if (error?.code === "42703") {
+    // Banco ainda sem a migração 0008 (coluna admin_sistema): entra normalmente, sem poderes de administrador
+    ({ data, error } = await supabase.from("colaboradores").select(campos).eq("user_id", user.id).eq("ativo", true).maybeSingle());
+    if (data) data = { ...data, admin_sistema: false };
+  }
   return { supabase, user, perfil: (data as Perfil | null) ?? null };
 });
 
