@@ -33,6 +33,7 @@ Marque cada item antes de liberar o sistema para o time.
 - [ ] Variáveis em **Settings > Environment Variables**, para Production, Preview e Development:
   - `NEXT_PUBLIC_SUPABASE_URL`
   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (a chave *publishable*)
+  - `ANTHROPIC_API_KEY` (opcional, tipo **Sensitive**): liga a **Sugestão da semana** da sexta na Gestão Semanal. A chave é criada em console.anthropic.com → API Keys, fica só no servidor (nunca com `NEXT_PUBLIC_`) e é cobrada por uso (cada sugestão custa poucos centavos de dólar). Os registros das dailys da semana são enviados à Anthropic para gerar o resumo.
 - [ ] Primeiro deploy concluído e o endereço abre a tela de login.
 - [ ] Se quiser domínio próprio (ex.: `comercial.gruposilva.com.br`): configure em **Settings > Domains** e atualize a **Site URL** no Supabase.
 

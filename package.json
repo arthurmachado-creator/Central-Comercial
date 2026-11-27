@@ -14,6 +14,7 @@
     "test:exportar": "esbuild tests/exportar.test.tsx --bundle --platform=node --format=esm --packages=external --jsx=automatic --outfile=tests/saida/exportar.test.mjs --log-level=warning && node tests/saida/exportar.test.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@react-pdf/renderer": "4.3.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.119.2",

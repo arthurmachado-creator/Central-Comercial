@@ -6,6 +6,7 @@ import { marcarChamada } from "@/app/(app)/rotina/actions";
 import { ROTULO_METRICA } from "@/lib/rotulos";
 import { moeda, num, pct } from "@/lib/formato";
 import { DIAS_SEMANA, SELO_SITUACAO, fmtDiaMes } from "@/lib/semanal";
+import { SugestaoSemana, type SugestaoGuardada } from "./sugestao-semana";
 
 export type DailyDia = {
   ritualId: string;
@@ -16,6 +17,8 @@ export type DailyDia = {
 export type ResumoSemana = {
   metas: { nome: string; metrica: string; realizado: number; meta: number; atingimento: number; semaforo: string }[];
   numeros: [string, string][];
+  sugestao: SugestaoGuardada;
+  sugestaoLiberada: boolean; // sexta ou depois
 };
 
 /** Lista de presença da daily do dia, editável por quem gere a equipe */
@@ -89,10 +92,11 @@ function ListaDaily({ d, podeGerir }: { d: DailyDia; podeGerir: boolean }) {
 }
 
 /** Sexta-feira: como foi cada dia da semana e o resultado das metas */
-function ResumoSexta({ dias, resumo }: { dias: DadosDia[]; resumo: ResumoSemana }) {
+function ResumoSexta({ dias, resumo, equipeId, semana, podeGerir }: { dias: DadosDia[]; resumo: ResumoSemana; equipeId: string; semana: string; podeGerir: boolean }) {
   const fmt = (m: string, v: number) => (m === "faturamento" ? moeda(v) : num(Math.round(v * 10) / 10));
   const cor = (s: string) => (s === "verde" ? "emerald" : s === "amarelo" ? "amber" : "red");
   return (
+    <>
     <section className="cartao mt-4 p-5">
       <h3 className="mb-3 font-display text-2xl uppercase tracking-wide">Como foi a semana</h3>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -156,6 +160,8 @@ function ResumoSexta({ dias, resumo }: { dias: DadosDia[]; resumo: ResumoSemana 
         </div>
       </div>
     </section>
+    <SugestaoSemana equipeId={equipeId} semana={semana} inicial={resumo.sugestao} podeGerar={podeGerir} liberada={resumo.sugestaoLiberada} />
+    </>
   );
 }
 
@@ -309,7 +315,7 @@ export function CarrosselDia({
                 </aside>
               </div>
               {daily[d.dia] && <ListaDaily key={`${d.dia}-${d.data}`} d={daily[d.dia]} podeGerir={podeGerir} />}
-              {d.dia === 5 && resumo && <ResumoSexta dias={dias} resumo={resumo} />}
+              {d.dia === 5 && resumo && <ResumoSexta dias={dias} resumo={resumo} equipeId={equipeId} semana={semana} podeGerir={podeGerir} />}
             </div>
           );
         })}

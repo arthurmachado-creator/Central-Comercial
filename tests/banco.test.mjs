@@ -52,6 +52,8 @@ await db.exec(migracao("0011_agenda_interna.sql"));
 await db.exec(migracao("0011_agenda_interna.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0012_varias_operacoes.sql"));
 await db.exec(migracao("0012_varias_operacoes.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0013_sugestao_semana.sql"));
+await db.exec(migracao("0013_sugestao_semana.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -386,6 +388,17 @@ espera(Number(vb.s) === 3000, "venda guarda para qual operação foi feita");
 await deveFalhar("mais de 30 operações é recusado", () => como(uGestor, () => q("update colaboradores set operacoes = array(select 'Op ' || g from generate_series(1, 31) g) where id = $1", [ids.clo])), "colaboradores_operacoes_limite");
 const supOps = await como(uSup, () => q("update colaboradores set operacoes = array['X'] where id = $1 returning id", [ids.clo]));
 espera(supOps.length === 0, "supervisor não muda as operações de ninguém");
+
+console.log("\n20. Sugestão da semana (IA)");
+const sugJson = { resumo: "Semana boa", dificuldades: [], sugestoes: [], ponto_positivo: "x", foco_proxima_semana: "y", dados_suficientes: true };
+await como(uSup, () => q("insert into sugestoes_semana (equipe_id, semana, conteudo, modelo) values ($1, '2026-11-23', $2, 'claude-opus-5-5')", [ids.eA, sugJson]));
+const [sg] = await q("select gerado_por, conteudo->>'resumo' r from sugestoes_semana where equipe_id = $1", [ids.eA]);
+espera(sg.r === "Semana boa" && sg.gerado_por === ids.sup, "supervisor guarda a sugestão da própria equipe (e fica registrado quem gerou)", JSON.stringify(sg));
+await deveFalhar("supervisor não guarda sugestão de outra equipe", () => como(uSup, () => q("insert into sugestoes_semana (equipe_id, semana, conteudo) values ($1, '2026-11-23', '{}')", [ids.eB])), "row-level security");
+const sgSdr = await como(uSdr1, () => q("select count(*)::int n from sugestoes_semana"));
+espera(sgSdr[0].n === 0 || sgSdr[0].n === 1, "colaborador só lê a sugestão da própria equipe", JSON.stringify(sgSdr));
+await deveFalhar("semana da sugestão precisa começar na segunda", () => como(uGestor, () => q("insert into sugestoes_semana (equipe_id, semana, conteudo) values ($1, '2026-11-25', '{}')", [ids.eA])), "check");
+
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

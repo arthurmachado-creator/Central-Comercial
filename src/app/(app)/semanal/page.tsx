@@ -11,6 +11,10 @@ import { CartoesSemana, type Contexto, type DadosDia } from "./cartoes-semana";
 import { RegistroDia, type Dia } from "./registro-dia";
 import { CopiarRelatorio } from "./copiar";
 import { CarrosselDia, type DailyDia, type ResumoSemana } from "./carrossel-dia";
+import type { Sugestao } from "@/lib/sugestao-semana";
+
+// A sugestão da semana (IA) pode levar até um minuto
+export const maxDuration = 120;
 import { FormDecisao, AcoesDecisao } from "./decisoes";
 
 export const metadata = { title: "Gestão Semanal" };
@@ -233,7 +237,12 @@ export default async function SemanalPage({ searchParams }: { searchParams: Prom
         }]];
       }),
     );
+    // Sugestão da semana (IA), se já foi gerada
+    const { data: sugRaw } = await supabase.from("sugestoes_semana").select("conteudo, gerado_em, gerado_por").eq("equipe_id", equipe.id).eq("semana", segunda).maybeSingle();
+    const sug = sugRaw as { conteudo: Sugestao; gerado_em: string; gerado_por: string | null } | null;
     resumoSemana = {
+      sugestao: sug ? { conteudo: sug.conteudo, geradoEm: sug.gerado_em, autor: sug.gerado_por ? nome.get(sug.gerado_por) ?? null : null } : null,
+      sugestaoLiberada: hoje >= sexta,
       metas: ((comMeta ?? []) as { colaborador_id: string; nome: string; metrica: string; realizado: number; meta: number; atingimento: number; semaforo: string }[])
         .map((m) => ({ nome: m.nome, metrica: m.metrica, realizado: Number(m.realizado), meta: Number(m.meta), atingimento: Number(m.atingimento), semaforo: m.semaforo }))
         .sort((a, b) => a.nome.localeCompare(b.nome)),
