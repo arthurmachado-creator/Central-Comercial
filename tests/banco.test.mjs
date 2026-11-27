@@ -48,6 +48,8 @@ await db.exec(migracao("0009_operacao_colaborador.sql"));
 await db.exec(migracao("0009_operacao_colaborador.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0010_canais_metas_painel.sql"));
 await db.exec(migracao("0010_canais_metas_painel.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0011_agenda_interna.sql"));
+await db.exec(migracao("0011_agenda_interna.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -355,6 +357,20 @@ espera(Number(mpv.valor) === 60 && mpv.atualizado_por === g.id, "gestor define a
 const supMp = await como(uSup, () => q("update metas_painel set valor = 1 returning chave"));
 espera(supMp.length === 0, "supervisor não muda a meta do time");
 await deveFalhar("chave de meta do painel inválida é recusada", () => como(uGestor, () => q("insert into metas_painel (chave, valor) values ('qualquer', 1)")), "check");
+
+console.log("\n18. Agenda interna e venda registrada direto");
+await como(uGestor, () => q("insert into compromissos (tipo, titulo, data_hora) values ('equipe', 'Reunião de resultados', '2026-11-30 09:00-03'), ('lembrete', 'Ligar para o contador', '2026-11-30 15:00-03')"));
+const compSup = await como(uSup, () => q("select titulo from compromissos order by titulo"));
+espera(compSup.length === 1 && compSup[0].titulo === "Reunião de resultados", "supervisor vê a reunião da equipe, mas não o lembrete do gestor", JSON.stringify(compSup));
+const compSdr = await como(uSdr1, () => q("select count(*)::int n from compromissos"));
+espera(compSdr[0].n === 0, "colaborador não vê a agenda interna dos líderes");
+await deveFalhar("SDR não cria compromisso", () => como(uSdr1, () => q("insert into compromissos (titulo, data_hora) values ('Meu', now())")), "row-level security");
+const [antesVenda] = await como(uGestor, () => q("select faturamento from desempenho_vendas('2026-11-23','2026-11-29') where colaborador_id = $1", [ids.clo]));
+await como(uGestor, () => q("insert into reunioes (lead_nome, closer_id, agendada_em, data_hora, status, resultado, proposta_enviada, valor) values ('Cliente Direto', $1, '2026-11-26', '2026-11-26 12:00-03', 'realizada', 'venda', true, 10000)", [ids.clo]));
+const [depoisVenda] = await como(uGestor, () => q("select faturamento, vendas from desempenho_vendas('2026-11-23','2026-11-29') where colaborador_id = $1", [ids.clo]));
+espera(Number(depoisVenda.faturamento) === Number(antesVenda.faturamento) + 10000, "venda registrada direto (sem SDR) entra no faturamento do vendedor", `${antesVenda.faturamento} → ${depoisVenda.faturamento}`);
+const [metaMes] = await como(uGestor, () => q("select meta_para($1, 'faturamento', '2026-11-01', '2026-11-30') m", [ids.clo]));
+espera(Number(metaMes.m) === 40000, "meta mensal cheia no mês inteiro (sem proporcionalizar)", metaMes.m);
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

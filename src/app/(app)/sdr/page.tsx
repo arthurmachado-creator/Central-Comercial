@@ -76,16 +76,19 @@ export default async function SdrPage({ searchParams }: { searchParams: Promise<
   reun.forEach((r) => { if (r.status === "realizada") { const x = porDia.get(dataDoTimestamp(r.data_hora)); if (x) x.feitas++; } });
 
   // Meta de reuniões feitas: do time (painel) ou individual do SDR escolhido
-  const [{ data: metaTime }, { data: metaInd }, { data: metaIndPeriodo }] = await Promise.all([
+  const [{ data: metaTime }, { data: metaInd }, { data: metaIndPeriodo }, { data: metaIndAteHoje }] = await Promise.all([
     supabase.from("metas_painel").select("valor").eq("chave", "sdr_reunioes_feitas").maybeSingle(),
     pessoa
       ? supabase.from("metas").select("valor, vigencia_fim").eq("escopo", "individual").eq("colaborador_id", pessoa).eq("metrica", "reunioes_realizadas").eq("periodo", "mensal").lte("vigencia_inicio", hoje).order("vigencia_inicio", { ascending: false }).limit(1).maybeSingle()
       : Promise.resolve({ data: null }),
-    pessoa ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "reunioes_realizadas", p_inicio: inicio, p_fim: fimCalc }) : Promise.resolve({ data: null }),
+    pessoa ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "reunioes_realizadas", p_inicio: inicio, p_fim: fim }) : Promise.resolve({ data: null }),
+    pessoa && fimCalc !== fim ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "reunioes_realizadas", p_inicio: inicio, p_fim: fimCalc }) : Promise.resolve({ data: null }),
   ]);
   const metaMensalInd = metaInd && (!metaInd.vigencia_fim || metaInd.vigencia_fim >= hoje) ? Number(metaInd.valor) : null;
   const metaMensal = pessoa ? metaMensalInd : metaTime ? Number(metaTime.valor) : null;
-  const metaPeriodo = pessoa ? (metaIndPeriodo != null ? Number(metaIndPeriodo) : null) : metaDoPeriodo(metaMensal, inicio, fimCalc);
+  // Meta cheia do período (ex.: o mês inteiro) e quanto já deveria ter sido feito até hoje
+  const metaPeriodo = pessoa ? (metaIndPeriodo != null ? Number(metaIndPeriodo) : null) : metaDoPeriodo(metaMensal, inicio, fim);
+  const esperado = fimCalc === fim ? null : pessoa ? (metaIndAteHoje != null ? Number(metaIndAteHoje) : null) : metaDoPeriodo(metaMensal, inicio, fimCalc);
   const nomePessoa = pessoa ? todos.find((l) => l.colaborador_id === pessoa)?.nome ?? "" : "";
   const soma = (k: keyof Linha) => linhas.reduce((a, l) => a + Number(l[k] ?? 0), 0);
   const t = {
@@ -105,10 +108,11 @@ export default async function SdrPage({ searchParams }: { searchParams: Promise<
       <MetaBarra
         key={pessoa || "time"}
         titulo={pessoa ? `Reuniões feitas · ${nomePessoa}` : "Reuniões feitas pelo time de SDRs"}
-        explicacao={`Conta só as reuniões que aconteceram; no-show não entra.${fimCalc !== fim ? " Meta proporcional até hoje." : ""}`}
+        explicacao={`Conta só as reuniões que aconteceram; no-show não entra.`}
         realizado={t.real}
         metaPeriodo={metaPeriodo}
         metaMensal={metaMensal}
+        esperado={esperado}
         editavel={perfil.nivel_acesso === "gestor"}
         alvo={pessoa ? { tipo: "individual", colaboradorId: pessoa, metrica: "reunioes_realizadas" } : { tipo: "time", chave: "sdr_reunioes_feitas" }}
       />

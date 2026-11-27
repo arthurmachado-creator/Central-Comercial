@@ -45,7 +45,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
   const nenhum = ["00000000-0000-0000-0000-000000000000"];
 
   // Reuniões do período dos vendedores do filtro (para gráficos e motivos individuais)
-  const [{ data: reunRaw }, { data: motivosTab }, { data: metaTime }, { data: metaInd }, { data: metaIndPeriodo }] = await Promise.all([
+  const [{ data: reunRaw }, { data: motivosTab }, { data: metaTime }, { data: metaInd }, { data: metaIndPeriodo }, { data: metaIndAteHoje }] = await Promise.all([
     supabase
       .from("reunioes")
       .select("data_hora, status, resultado, valor, proposta_enviada, motivo_perda_id, closer_id")
@@ -57,7 +57,8 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
     pessoa
       ? supabase.from("metas").select("valor, vigencia_fim").eq("escopo", "individual").eq("colaborador_id", pessoa).eq("metrica", "faturamento").eq("periodo", "mensal").lte("vigencia_inicio", hoje).order("vigencia_inicio", { ascending: false }).limit(1).maybeSingle()
       : Promise.resolve({ data: null }),
-    pessoa ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "faturamento", p_inicio: inicio, p_fim: fimCalc }) : Promise.resolve({ data: null }),
+    pessoa ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "faturamento", p_inicio: inicio, p_fim: fim }) : Promise.resolve({ data: null }),
+    pessoa && fimCalc !== fim ? supabase.rpc("meta_para", { p_colaborador: pessoa, p_metrica: "faturamento", p_inicio: inicio, p_fim: fimCalc }) : Promise.resolve({ data: null }),
   ]);
   const reun = (reunRaw ?? []) as { data_hora: string; status: string; resultado: string; valor: number | null; proposta_enviada: boolean; motivo_perda_id: string | null; closer_id: string }[];
   const nomeMotivo = new Map(((motivosTab ?? []) as { id: string; nome: string }[]).map((m) => [m.id, m.nome]));
@@ -80,7 +81,9 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
 
   const metaMensalInd = metaInd && (!metaInd.vigencia_fim || metaInd.vigencia_fim >= hoje) ? Number(metaInd.valor) : null;
   const metaMensal = pessoa ? metaMensalInd : metaTime ? Number(metaTime.valor) : null;
-  const metaPeriodo = pessoa ? (metaIndPeriodo != null ? Number(metaIndPeriodo) : null) : metaDoPeriodo(metaMensal, inicio, fimCalc);
+  // Meta cheia do período (ex.: o mês inteiro) e quanto já deveria ter sido feito até hoje
+  const metaPeriodo = pessoa ? (metaIndPeriodo != null ? Number(metaIndPeriodo) : null) : metaDoPeriodo(metaMensal, inicio, fim);
+  const esperado = fimCalc === fim ? null : pessoa ? (metaIndAteHoje != null ? Number(metaIndAteHoje) : null) : metaDoPeriodo(metaMensal, inicio, fimCalc);
   const nomePessoa = pessoa ? todos.find((l) => l.colaborador_id === pessoa)?.nome ?? "" : "";
   const maxMotivo = Math.max(1, ...motivos.map((m) => Number(m.quantidade)));
   const nome = new Map(time.map((t) => [t.id, t.nome]));
@@ -94,15 +97,24 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <Cabecalho titulo={lider ? "Vendas" : "Minhas vendas"} descricao={rotulo.charAt(0).toUpperCase() + rotulo.slice(1)} acoes={<Link href="/reunioes" className="botao-secundario">Agenda de reuniões</Link>} />
+      <Cabecalho titulo={lider ? "Vendas" : "Minhas vendas"} descricao={rotulo.charAt(0).toUpperCase() + rotulo.slice(1)} acoes={
+          <>
+            <Link href="/reunioes" className="botao-secundario">Reuniões</Link>
+            {(lider || perfil.funcao === "closer" || perfil.funcao === "vendedor") && (
+              <Link href={`/vendas/registrar${pessoa ? `?pessoa=${pessoa}` : ""}`} className="botao-primario">Registrar venda</Link>
+            )}
+          </>
+        } />
+      {sp.registrada && <div className="mb-4"><Aviso tipo="sucesso">Venda registrada. Ela já está no faturamento e na meta abaixo.</Aviso></div>}
       <FiltroPeriodo caminho="/vendas" periodo={periodo} data={data} equipe={equipe} equipes={lider ? equipes ?? [] : undefined} pessoa={lider ? pessoa : undefined} pessoas={lider ? todos.map((l) => ({ id: l.colaborador_id, nome: l.nome })).sort((a, b) => a.nome.localeCompare(b.nome)) : undefined} />
       <MetaBarra
         key={pessoa || "time"}
         titulo={pessoa ? `Faturamento · ${nomePessoa}` : "Faturamento do time"}
-        explicacao={`Soma das vendas fechadas no período.${fimCalc !== fim ? " Meta proporcional até hoje." : ""}`}
+        explicacao={`Soma das vendas fechadas no período.`}
         realizado={t.fat}
         metaPeriodo={metaPeriodo}
         metaMensal={metaMensal}
+        esperado={esperado}
         moeda
         editavel={perfil.nivel_acesso === "gestor"}
         alvo={pessoa ? { tipo: "individual", colaboradorId: pessoa, metrica: "faturamento" } : { tipo: "time", chave: "vendas_faturamento" }}

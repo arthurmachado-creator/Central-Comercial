@@ -16,6 +16,7 @@ export function MetaBarra({
   realizado,
   metaPeriodo,
   metaMensal,
+  esperado = null,
   moeda = false,
   editavel,
   alvo,
@@ -25,6 +26,8 @@ export function MetaBarra({
   realizado: number;
   metaPeriodo: number | null;
   metaMensal: number | null;
+  /** Quanto já deveria ter sido feito até hoje (marca na barra); null quando o período já acabou */
+  esperado?: number | null;
   moeda?: boolean;
   editavel: boolean;
   alvo: { tipo: "time"; chave: "sdr_reunioes_feitas" | "vendas_faturamento" } | { tipo: "individual"; colaboradorId: string; metrica: "faturamento" | "reunioes_realizadas" };
@@ -35,7 +38,10 @@ export function MetaBarra({
   const [pendente, iniciar] = useTransition();
   const fmt = moeda ? fmtMoeda : fmtNum;
   const pctReal = metaPeriodo ? Math.round((realizado / metaPeriodo) * 1000) / 10 : null;
-  const cor = pctReal == null ? "bg-slate-400" : pctReal >= 100 ? "bg-emerald-500" : pctReal >= 70 ? "bg-amber-400" : "bg-red-500";
+  // A cor compara com o ritmo esperado até hoje (se houver); senão, com a meta cheia
+  const ritmo = esperado && esperado > 0 ? realizado / esperado : metaPeriodo ? realizado / metaPeriodo : null;
+  const cor = ritmo == null ? "bg-slate-400" : ritmo >= 1 ? "bg-emerald-500" : ritmo >= 0.7 ? "bg-amber-400" : "bg-red-500";
+  const posEsperado = esperado && metaPeriodo ? Math.min(100, (esperado / metaPeriodo) * 100) : null;
 
   const salvar = () =>
     iniciar(async () => {
@@ -55,7 +61,11 @@ export function MetaBarra({
               {metaPeriodo ? `de ${fmt(metaPeriodo)} · ${String(pctReal).replace(".", ",")}%` : "sem meta definida"}
             </span>
           </p>
-          <p className="text-xs text-slate-500">{explicacao}{metaMensal ? ` Meta mensal: ${fmt(metaMensal)}.` : ""}</p>
+          <p className="text-xs text-slate-500">
+            {explicacao}
+            {esperado && metaPeriodo ? ` Esperado até hoje: ${fmt(esperado)}.` : ""}
+            {metaMensal && metaPeriodo !== metaMensal ? ` Meta mensal: ${fmt(metaMensal)}.` : ""}
+          </p>
         </div>
         {editavel && !editando && (
           <button type="button" className="botao-secundario" onClick={() => setEditando(true)}>
@@ -82,9 +92,15 @@ export function MetaBarra({
           </div>
         )}
       </div>
-      <div className="mt-4 h-4 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, pctReal ?? 0)} aria-label={titulo}>
-        <div className={`h-full rounded-full transition-all ${cor}`} style={{ width: `${Math.min(100, pctReal ?? 0)}%` }} />
+      <div className="relative mt-4">
+        <div className="h-4 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, pctReal ?? 0)} aria-label={titulo}>
+          <div className={`h-full rounded-full transition-all ${cor}`} style={{ width: `${Math.min(100, pctReal ?? 0)}%` }} />
+        </div>
+        {posEsperado != null && posEsperado < 100 && (
+          <div className="absolute -top-1 h-6 w-0.5 bg-slate-900" style={{ left: `${posEsperado}%` }} title={`Esperado até hoje: ${fmt(esperado!)}`} aria-hidden="true" />
+        )}
       </div>
+      {posEsperado != null && posEsperado < 100 && <p className="mt-1 text-[11px] text-slate-500">A marca na barra mostra onde deveria estar até hoje.</p>}
       {msg?.erro && <p role="alert" className="mt-2 text-sm text-red-700">{msg.erro}</p>}
     </section>
   );

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { exigirPerfil } from "@/lib/sessao";
+import { exigirPerfil, ehLider } from "@/lib/sessao";
+import { AgendaInterna, type Compromisso } from "./agenda-interna";
 import { Cabecalho } from "@/components/cabecalho";
 import { Aviso } from "@/components/aviso";
 import { dataDoTimestamp, ehDataISO, ehUUID, hojeISO, horaDoTimestamp, intervalo, moeda, parseISO, pct, somarDias, timestampBR, type Periodo } from "@/lib/formato";
@@ -14,7 +15,8 @@ type Reuniao = {
 };
 
 export default async function ReunioesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { supabase } = await exigirPerfil();
+  const { supabase, perfil } = await exigirPerfil();
+  const lider = ehLider(perfil);
   const sp = await searchParams;
   const periodo: Periodo = sp.periodo === "dia" || sp.periodo === "mes" ? sp.periodo : "semana";
   const data = ehDataISO(sp.data) ? sp.data : hojeISO();
@@ -36,12 +38,22 @@ export default async function ReunioesPage({ searchParams }: { searchParams: Pro
   if (pessoa) qa = qa.eq("sdr_id", pessoa);
   if (cliente) qa = qa.eq("cliente_id", cliente);
 
-  const [{ data: raw }, { count: agendadasNoPeriodo }, time, { data: clientes }] = await Promise.all([
+  const [{ data: raw }, { count: agendadasNoPeriodo }, time, { data: clientes }, { data: compRaw }] = await Promise.all([
     q,
     qa,
     diretorio(supabase),
     supabase.from("clientes").select("id, nome").order("nome"),
+    lider
+      ? supabase.from("compromissos").select("id, tipo, titulo, data_hora, local, participantes, observacoes, concluido, criado_por").gte("data_hora", timestampBR(inicio, "00:00")).lt("data_hora", timestampBR(somarDias(fim, 1), "00:00")).order("data_hora")
+      : Promise.resolve({ data: [] }),
   ]);
+  const agora = new Date();
+  const compromissos: Compromisso[] = ((compRaw ?? []) as { id: string; tipo: "equipe" | "lembrete"; titulo: string; data_hora: string; local: string | null; participantes: string | null; observacoes: string | null; concluido: boolean; criado_por: string | null }[]).map((c) => ({
+    id: c.id, tipo: c.tipo, titulo: c.titulo, local: c.local, participantes: c.participantes, observacoes: c.observacoes, concluido: c.concluido,
+    quando: `${parseISO(dataDoTimestamp(c.data_hora)).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })} às ${horaDoTimestamp(c.data_hora)}`,
+    passou: new Date(c.data_hora) < agora,
+    meu: c.criado_por === perfil.id,
+  }));
   const reunioes = (raw ?? []) as Reuniao[];
   const nome = new Map(time.map((t) => [t.id, t.nome]));
   const nomeCliente = new Map((clientes ?? []).map((c) => [c.id, c.nome]));
@@ -59,7 +71,17 @@ export default async function ReunioesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <Cabecalho titulo="Agenda de reuniões" descricao={rotulo.charAt(0).toUpperCase() + rotulo.slice(1)} acoes={<Link href="/reunioes/nova" className="botao-primario">Agendar reunião</Link>} />
+      <Cabecalho
+        titulo="Reuniões"
+        descricao={rotulo.charAt(0).toUpperCase() + rotulo.slice(1)}
+        acoes={
+          <>
+            <Link href="/reunioes/nova" className={lider ? "botao-secundario" : "botao-primario"}>Agendar reunião com lead</Link>
+            {lider && <Link href="/reunioes/interna/nova" className="botao-primario">Reunião da equipe / lembrete</Link>}
+          </>
+        }
+      />
+      {sp.agendado && <div className="mb-4"><Aviso tipo="sucesso">Salvo na agenda interna.</Aviso></div>}
       {sp.excluida && <div className="mb-4"><Aviso tipo="sucesso">Reunião excluída.</Aviso></div>}
 
       <form method="get" className="cartao mb-4 grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-7">
@@ -105,12 +127,15 @@ export default async function ReunioesPage({ searchParams }: { searchParams: Pro
         <Link href={qs(somarDias(data, passo))} className="botao-secundario">Próximo ›</Link>
       </div>
 
-      <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+        <div className="col-span-2 flex flex-col justify-center rounded-xl border border-marca-600 bg-marca-600 p-4 text-tinta sm:col-span-3 lg:col-span-2">
+          <p className="text-xs font-bold uppercase tracking-wide">Reuniões realizadas</p>
+          <p className="font-display text-6xl leading-none">{realizadas}</p>
+          <p className="mt-1 text-xs font-semibold opacity-80">com leads, no período · {ns} no-show</p>
+        </div>
         {[
           ["Agendadas no período", agendadasNoPeriodo ?? 0, "Pela data em que o SDR marcou"],
           ["Na agenda", reunioes.length, "Reuniões com data no período"],
-          ["Realizadas", realizadas, ""],
-          ["No-show", ns, ""],
           ["Canceladas", conta("cancelada"), `${conta("remarcada")} remarcadas`],
           ["Comparecimento", pct(realizadas + ns ? Math.round((realizadas / (realizadas + ns)) * 1000) / 10 : null), "Realizadas ÷ (realizadas + no-show)"],
           ["Vendas", reunioes.filter((r) => r.resultado === "venda").length, moeda(reunioes.filter((r) => r.resultado === "venda").reduce((a, r) => a + Number(r.valor ?? 0), 0))],
@@ -123,6 +148,21 @@ export default async function ReunioesPage({ searchParams }: { searchParams: Pro
         ))}
       </section>
 
+      {lider && (
+        <section className="cartao mb-6 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+            <h2 className="font-display text-xl uppercase tracking-wide">Agenda interna</h2>
+            <span className="text-xs text-slate-500">Reuniões da equipe e lembretes · não entram nos números</span>
+          </div>
+          {compromissos.length === 0 ? (
+            <p className="px-4 py-4 text-sm text-slate-500">Nada na agenda interna neste período. <Link href="/reunioes/interna/nova" className="font-semibold underline hover:text-marca-600">Agendar reunião da equipe ou lembrete</Link></p>
+          ) : (
+            <AgendaInterna itens={compromissos} gestor={perfil.nivel_acesso === "gestor"} />
+          )}
+        </section>
+      )}
+
+      <h2 className="mb-3 font-display text-xl uppercase tracking-wide">Reuniões com leads</h2>
       {reunioes.length === 0 ? (
         <div className="cartao p-8 text-center text-sm text-slate-500">
           Nenhuma reunião neste período{status || pessoa || cliente ? " com esses filtros" : ""}. <Link href="/reunioes/nova" className="font-semibold text-marca-700 hover:underline">Agendar reunião</Link>
