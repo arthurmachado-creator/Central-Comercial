@@ -50,9 +50,9 @@ export function SugestaoSemana({
             {sug ? ` Gerada ${quando}${sug.autor ? ` por ${sug.autor}` : ""}.` : ""}
           </p>
         </div>
-        {podeGerar && (sug || !liberada) && (
+        {podeGerar && (sug || !liberada || erro) && (
           <button type="button" onClick={gerar} disabled={pendente} className="botao-secundario">
-            {pendente ? "Gerando…" : sug ? "Gerar de novo" : "Gerar agora"}
+            {pendente ? "Gerando…" : sug ? "Gerar de novo" : erro ? "Tentar de novo" : "Gerar agora"}
           </button>
         )}
       </div>
