@@ -329,7 +329,7 @@ export default async function SemanalPage({ searchParams }: { searchParams: Prom
               <div>
                 <h2 className="mb-2 text-lg font-bold">Rito de hoje</h2>
                 {diasHoje.length ? (
-                  <CartoesSemana dias={diasHoje} equipeId={equipe.id} equipeNome={equipe.nome} semana={segunda} podeGerir={podeGerir} admin={perfil.admin_sistema} />
+                  <CartoesSemana unico dias={diasHoje} equipeId={equipe.id} equipeNome={equipe.nome} semana={segunda} podeGerir={podeGerir} admin={perfil.admin_sistema} />
                 ) : (
                   <div className="cartao p-6 text-sm text-slate-500">{semanaAtual ? "Hoje não tem rito: os ritos são de segunda a sexta." : "Volte para esta semana para ver o rito de hoje."}</div>
                 )}
@@ -347,7 +347,7 @@ export default async function SemanalPage({ searchParams }: { searchParams: Prom
                 </section>
                 <section className="cartao p-4">
                   <h2 className="mb-2 text-lg font-bold">Observação de hoje</h2>
-                  <RegistroDia dias={diasObs.filter((d) => d.data === hoje)} equipeId={equipe.id} podeGerir={podeGerir} />
+                  <RegistroDia unico dias={diasObs.filter((d) => d.data === hoje)} equipeId={equipe.id} podeGerir={podeGerir} />
                   {!diasObs.some((d) => d.data === hoje) && <p className="text-sm text-slate-500">Fim de semana ou outra semana selecionada.</p>}
                 </section>
               </div>

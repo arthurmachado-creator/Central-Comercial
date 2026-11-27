@@ -57,12 +57,12 @@ function JanelaDia({ dia, equipeId, podeGerir, fechar }: { dia: Dia; equipeId: s
   );
 }
 
-export function RegistroDia({ dias, equipeId, podeGerir }: { dias: Dia[]; equipeId: string; podeGerir: boolean }) {
+export function RegistroDia({ dias, equipeId, podeGerir, unico = false }: { dias: Dia[]; equipeId: string; podeGerir: boolean; unico?: boolean }) {
   const [aberto, setAberto] = useState<string | null>(null);
   const atual = dias.find((d) => d.data === aberto);
   return (
     <>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className={unico ? "grid grid-cols-1 gap-2" : "grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-5"}>
         {dias.map((d) => (
           <div key={d.data} className="rounded-lg border border-slate-200 p-3">
             <p className="font-semibold">{d.rotulo}</p>

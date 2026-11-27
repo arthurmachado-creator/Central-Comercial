@@ -249,14 +249,14 @@ function JanelaRito({
 }
 
 export function CartoesSemana({
-  dias, equipeId, equipeNome, semana, podeGerir, admin,
-}: { dias: DadosDia[]; equipeId: string; equipeNome: string; semana: string; podeGerir: boolean; admin: boolean }) {
+  dias, equipeId, equipeNome, semana, podeGerir, admin, unico = false,
+}: { dias: DadosDia[]; equipeId: string; equipeNome: string; semana: string; podeGerir: boolean; admin: boolean; unico?: boolean }) {
   const [aberto, setAberto] = useState<number | null>(null);
   const [editando, setEditando] = useState<number | null>(null);
   const atual = dias.find((d) => d.dia === aberto);
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className={unico ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"}>
         {dias.map((d) => {
           const [cls, rot] = SELO_SITUACAO[d.situacao];
           const temObs = Boolean(d.registro?.respostas[OBS]);
