@@ -4,7 +4,7 @@ import { exigirPerfil, ehLider } from "@/lib/sessao";
 import { Cabecalho } from "@/components/cabecalho";
 import { Aviso } from "@/components/aviso";
 import { dataDoTimestamp, dataBR, ehUUID, horaDoTimestamp, moeda, parseISO } from "@/lib/formato";
-import { ROTULO_RESULTADO, ROTULO_STATUS_REUNIAO, SELO_STATUS } from "@/lib/rotulos";
+import { ROTULO_RESULTADO, ROTULO_STATUS_REUNIAO, SELO_STATUS, ehSdr, ehVendedor } from "@/lib/rotulos";
 import { diretorio } from "@/lib/pessoas";
 import { FormReuniao } from "../form-reuniao";
 import { FormResultado, FormRemarcar, ExcluirReuniao } from "./formularios";
@@ -110,8 +110,8 @@ export default async function ReuniaoPage({ params, searchParams }: { params: Pr
             id: r.id, lead_nome: r.lead_nome, empresa: r.empresa, lead_email: r.lead_email, lead_telefone: r.lead_telefone,
             cliente_id: r.cliente_id, sdr_id: r.sdr_id, closer_id: r.closer_id, data, hora, observacoes: r.observacoes,
           }}
-          sdrs={time.filter((t) => t.funcao === "sdr")}
-          vendedores={time.filter((t) => t.funcao === "closer" || t.funcao === "vendedor")}
+          sdrs={time.filter((t) => ehSdr(t.funcao))}
+          vendedores={time.filter((t) => ehVendedor(t.funcao))}
           clientes={clientes ?? []}
         />
         {ehLider(perfil) && <div className="mt-6 border-t border-slate-200 pt-4">{r.resultado === "venda" ? <ExcluirVenda id={r.id} grande depois={`/vendas?excluida=1${r.closer_id ? `&pessoa=${r.closer_id}` : ""}`} /> : <ExcluirReuniao id={r.id} />}</div>}

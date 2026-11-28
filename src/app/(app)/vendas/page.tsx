@@ -4,7 +4,7 @@ import { Cabecalho } from "@/components/cabecalho";
 import { Aviso } from "@/components/aviso";
 import { FiltroPeriodo, corSemaforo } from "@/components/filtro-periodo";
 import { dataBR, ehDataISO, ehUUID, hojeISO, intervalo, moeda, num, pct, type Periodo } from "@/lib/formato";
-import { ROTULO_FUNCAO, ROTULO_RESULTADO, type Funcao } from "@/lib/rotulos";
+import { ROTULO_FUNCAO, ROTULO_RESULTADO, type Funcao, ehVendedor } from "@/lib/rotulos";
 import { diretorio, operacoesPorPessoa, semAcento } from "@/lib/pessoas";
 import { MetaBarra } from "@/components/meta-barra";
 import { MetaSemanal } from "@/components/meta-semanal";
@@ -169,7 +169,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
     <>
       <Cabecalho titulo={lider ? "Vendas" : "Minhas vendas"} descricao={rotulo.charAt(0).toUpperCase() + rotulo.slice(1)} acoes={
           <>
-            {(lider || perfil.funcao === "closer" || perfil.funcao === "vendedor") && (
+            {(lider || ehVendedor(perfil.funcao)) && (
               <Link href={`/vendas/registrar${pessoa ? `?pessoa=${pessoa}` : ""}`} className="botao-primario">Registrar venda</Link>
             )}
           </>

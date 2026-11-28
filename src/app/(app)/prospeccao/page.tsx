@@ -2,7 +2,7 @@ import Link from "next/link";
 import { exigirPerfil, ehLider } from "@/lib/sessao";
 import { Cabecalho } from "@/components/cabecalho";
 import { ehDataISO, ehUUID, hojeISO, num, parseISO, somarDias } from "@/lib/formato";
-import { ROTULO_FUNCAO } from "@/lib/rotulos";
+import { ROTULO_FUNCAO, ehSdr } from "@/lib/rotulos";
 import { pessoasGerenciaveis, type Pessoa } from "@/lib/pessoas";
 import { LinhaAtividade, type Atividade } from "./linha-atividade";
 
@@ -18,7 +18,7 @@ export default async function ProspeccaoPage({ searchParams }: { searchParams: P
 
   let pessoas: Pessoa[];
   if (lider) {
-    pessoas = (await pessoasGerenciaveis(supabase, perfil)).filter((p) => p.funcao === "sdr" || p.funcao === "vendedor");
+    pessoas = (await pessoasGerenciaveis(supabase, perfil)).filter((p) => ehSdr(p.funcao) || p.funcao === "vendedor");
     if (equipe) pessoas = pessoas.filter((p) => p.equipe_id === equipe);
   } else {
     pessoas = [{ id: perfil.id, nome: perfil.nome_completo, funcao: perfil.funcao, equipe_id: perfil.equipe_id, equipe: null }];

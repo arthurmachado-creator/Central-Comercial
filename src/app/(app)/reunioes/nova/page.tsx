@@ -1,3 +1,4 @@
+import { ehSdr, ehVendedor } from "@/lib/rotulos";
 import Link from "next/link";
 import { exigirPerfil } from "@/lib/sessao";
 import { Cabecalho } from "@/components/cabecalho";
@@ -18,11 +19,11 @@ export default async function NovaReuniaoPage({ searchParams }: { searchParams: 
         <FormReuniao
           valores={{
             data: ehDataISO(sp.data) ? sp.data : hojeISO(),
-            sdr_id: perfil.funcao === "sdr" ? perfil.id : null,
-            closer_id: perfil.funcao === "closer" || perfil.funcao === "vendedor" ? perfil.id : null,
+            sdr_id: ehSdr(perfil.funcao) ? perfil.id : null,
+            closer_id: ehVendedor(perfil.funcao) ? perfil.id : null,
           }}
-          sdrs={time.filter((t) => t.funcao === "sdr")}
-          vendedores={time.filter((t) => t.funcao === "closer" || t.funcao === "vendedor")}
+          sdrs={time.filter((t) => ehSdr(t.funcao))}
+          vendedores={time.filter((t) => ehVendedor(t.funcao))}
           clientes={clientes ?? []}
         />
       </div>

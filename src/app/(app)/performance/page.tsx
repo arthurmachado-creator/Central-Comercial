@@ -4,7 +4,7 @@ import { Cabecalho } from "@/components/cabecalho";
 import { Aviso } from "@/components/aviso";
 import { FiltroPeriodo, corSemaforo } from "@/components/filtro-periodo";
 import { ehDataISO, ehUUID, hojeISO, intervalo, moeda, num, pct, type Periodo } from "@/lib/formato";
-import { ROTULO_FUNCAO, ROTULO_METRICA, type Funcao } from "@/lib/rotulos";
+import { ROTULO_FUNCAO, ROTULO_METRICA, type Funcao, FUNCOES_COMERCIAIS } from "@/lib/rotulos";
 import { Individual } from "./individual";
 
 export const metadata = { title: "Performance" };
@@ -32,7 +32,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
     supabase.rpc("atingimento_metas", { p_inicio: inicio, p_fim: fimCalculo, p_equipe: equipe || null }),
     lider ? supabase.from("equipes").select("id, nome").eq("ativo", true).order("nome") : Promise.resolve({ data: [] }),
     (() => {
-      let q = supabase.from("colaboradores").select("id, nome_completo, funcao").eq("ativo", true).in("funcao", ["sdr", "closer", "vendedor"]);
+      let q = supabase.from("colaboradores").select("id, nome_completo, funcao").eq("ativo", true).in("funcao", FUNCOES_COMERCIAIS);
       if (equipe) q = q.eq("equipe_id", equipe);
       return q;
     })(),

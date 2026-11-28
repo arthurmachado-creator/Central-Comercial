@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { salvarColaborador, type EstadoForm } from "./actions";
 import { Aviso } from "@/components/aviso";
 import { CampoOperacoes } from "@/components/campo-operacoes";
-import { FUNCOES, NIVEIS, ROTULO_FUNCAO, ROTULO_NIVEL } from "@/lib/rotulos";
+import { NIVEIS, ROTULO_FUNCAO, ROTULO_NIVEL, ehVendedor, FUNCOES_CADASTRO } from "@/lib/rotulos";
 
 export type ValoresColaborador = {
   id?: string;
@@ -45,7 +45,7 @@ export function FormColaborador({
   // E-mail só para quem faz login (gestor e supervisor), ou se a pessoa já tem um cadastrado
   const mostrarEmail = nivel !== "colaborador" || Boolean(valores?.email);
   const [funcao, setFuncao] = useState(s("funcao") || "sdr");
-  const vende = funcao === "closer" || funcao === "vendedor";
+  const vende = ehVendedor(funcao);
 
   return (
     <form action={acao} className="grid gap-4 sm:grid-cols-2" noValidate key={estado?.ok ?? "form"}>
@@ -63,9 +63,13 @@ export function FormColaborador({
       <div>
         <label htmlFor="funcao" className="rotulo">Função *</label>
         <select id="funcao" name="funcao" value={funcao} onChange={(e) => setFuncao(e.target.value)} className="campo">
-          {FUNCOES.map((f) => (
+          {FUNCOES_CADASTRO.map((f) => (
             <option key={f} value={f}>{ROTULO_FUNCAO[f]}</option>
           ))}
+          {/* Quem já tem uma função antiga (vendedor, supervisor, gestor) continua com ela */}
+          {valores?.funcao && !(FUNCOES_CADASTRO as readonly string[]).includes(valores.funcao) && (
+            <option value={valores.funcao}>{ROTULO_FUNCAO[valores.funcao as keyof typeof ROTULO_FUNCAO] ?? valores.funcao} (atual)</option>
+          )}
         </select>
       </div>
       {vende && (

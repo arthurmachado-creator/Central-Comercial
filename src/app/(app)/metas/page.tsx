@@ -2,7 +2,7 @@ import Link from "next/link";
 import { exigirPerfil } from "@/lib/sessao";
 import { Cabecalho } from "@/components/cabecalho";
 import { dataBR, hojeISO, moeda, num } from "@/lib/formato";
-import { ROTULO_FUNCAO, ROTULO_METRICA, type Funcao } from "@/lib/rotulos";
+import { ROTULO_FUNCAO, ROTULO_METRICA, type Funcao, FUNCOES_COMERCIAIS } from "@/lib/rotulos";
 import { FormNovaMeta, AcoesMeta } from "./form-meta";
 
 export const metadata = { title: "Metas" };
@@ -31,7 +31,7 @@ export default async function MetasPage({ searchParams }: { searchParams: Promis
   const [{ data: raw }, { data: equipes }, { data: pessoas }] = await Promise.all([
     supabase.from("metas").select("*, equipe:equipe_id(nome), colaborador:colaborador_id(nome_completo)").order("metrica").order("vigencia_inicio", { ascending: false }),
     supabase.from("equipes").select("id, nome").eq("ativo", true).order("nome"),
-    supabase.from("colaboradores").select("id, nome_completo").eq("ativo", true).in("funcao", ["sdr", "closer", "vendedor"]).order("nome_completo"),
+    supabase.from("colaboradores").select("id, nome_completo").eq("ativo", true).in("funcao", FUNCOES_COMERCIAIS).order("nome_completo"),
   ]);
   const todas = (raw ?? []) as unknown as Meta[];
   const vigente = (m: Meta) => m.vigencia_inicio <= hoje && (!m.vigencia_fim || m.vigencia_fim >= hoje);

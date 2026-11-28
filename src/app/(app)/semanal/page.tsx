@@ -1,3 +1,4 @@
+import { FUNCOES_COMERCIAIS } from "@/lib/rotulos";
 import Link from "next/link";
 import { exigirPerfil } from "@/lib/sessao";
 import { Aviso } from "@/components/aviso";
@@ -105,7 +106,7 @@ export default async function SemanalPage({ searchParams }: { searchParams: Prom
     supabase.from("ritos_registro").select("respostas").eq("equipe_id", equipe.id).eq("semana", somarDias(segunda, -7)).eq("dia_semana", 5).maybeSingle(),
     supabase.from("observacoes_dia").select("data, texto, registrado_por").eq("equipe_id", equipe.id).gte("data", segunda).lte("data", sexta),
     supabase.from("decisoes").select("*").eq("equipe_id", equipe.id).order("data", { ascending: false }).order("criado_em", { ascending: false }).limit(200),
-    supabase.from("colaboradores").select("id").eq("ativo", true).eq("equipe_id", equipe.id).in("funcao", ["sdr", "closer", "vendedor"]),
+    supabase.from("colaboradores").select("id").eq("ativo", true).eq("equipe_id", equipe.id).in("funcao", FUNCOES_COMERCIAIS),
     supabase.rpc("atingimento_metas", { p_inicio: segunda, p_fim: sexta, p_equipe: equipe.id }),
     supabase.rpc("resumo_operacao", { p_inicio: segunda, p_fim: hoje < sexta ? (hoje < segunda ? segunda : hoje) : sexta, p_equipe: equipe.id, p_colaborador: null }),
     supabase.rpc("motivos_perda_resumo", { p_inicio: somarDias(segunda, -7), p_fim: sexta, p_equipe: equipe.id }),

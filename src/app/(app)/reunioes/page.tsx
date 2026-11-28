@@ -4,7 +4,7 @@ import { AgendaInterna, type Compromisso } from "./agenda-interna";
 import { Cabecalho } from "@/components/cabecalho";
 import { Aviso } from "@/components/aviso";
 import { dataDoTimestamp, ehDataISO, ehUUID, hojeISO, horaDoTimestamp, intervalo, moeda, parseISO, pct, somarDias, timestampBR, type Periodo } from "@/lib/formato";
-import { ROTULO_RESULTADO, ROTULO_STATUS_REUNIAO, SELO_STATUS } from "@/lib/rotulos";
+import { ROTULO_RESULTADO, ROTULO_STATUS_REUNIAO, SELO_STATUS, FUNCOES_COMERCIAIS } from "@/lib/rotulos";
 import { diretorio } from "@/lib/pessoas";
 
 export const metadata = { title: "Reuniões" };
@@ -106,7 +106,7 @@ export default async function ReunioesPage({ searchParams }: { searchParams: Pro
           <label htmlFor="pessoa" className="rotulo">SDR ou vendedor</label>
           <select id="pessoa" name="pessoa" defaultValue={pessoa} className="campo">
             <option value="">Todos</option>
-            {time.filter((t) => ["sdr", "closer", "vendedor"].includes(t.funcao)).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+            {time.filter((t) => FUNCOES_COMERCIAIS.includes(t.funcao)).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
           </select>
         </div>
         <div>

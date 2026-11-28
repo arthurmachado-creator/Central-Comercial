@@ -1,4 +1,6 @@
-export const FUNCOES = ["sdr", "closer", "vendedor", "supervisor", "gestor"] as const;
+export const FUNCOES = ["sdr", "closer", "sdr_closer", "vendedor", "supervisor", "gestor"] as const;
+/** Opções do cadastro (vendedor, supervisor e gestor ficam só para quem já tem) */
+export const FUNCOES_CADASTRO = ["sdr", "closer", "sdr_closer"] as const;
 export const NIVEIS = ["gestor", "supervisor", "colaborador"] as const;
 export type Funcao = (typeof FUNCOES)[number];
 export type Nivel = (typeof NIVEIS)[number];
@@ -6,10 +8,18 @@ export type Nivel = (typeof NIVEIS)[number];
 export const ROTULO_FUNCAO: Record<Funcao, string> = {
   sdr: "SDR",
   closer: "Closer",
+  sdr_closer: "SDR/Closer",
   vendedor: "Vendedor",
   supervisor: "Supervisor",
   gestor: "Gestor",
 };
+
+/** Prospecta (entra no Painel dos SDRs) */
+export const ehSdr = (f: string | null | undefined) => f === "sdr" || f === "sdr_closer";
+/** Vende (entra em Vendas) */
+export const ehVendedor = (f: string | null | undefined) => f === "closer" || f === "vendedor" || f === "sdr_closer";
+/** Funções do time comercial (SDR, closer, vendedor e SDR/Closer) */
+export const FUNCOES_COMERCIAIS = ["sdr", "closer", "vendedor", "sdr_closer"];
 
 export const ROTULO_NIVEL: Record<Nivel, string> = {
   gestor: "Gestor (acesso total)",

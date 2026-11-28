@@ -1,6 +1,6 @@
 import { MenuLateral, type ItemMenu } from "@/components/menu-lateral";
 import { exigirPerfil } from "@/lib/sessao";
-import { ROTULO_NIVEL_CURTO } from "@/lib/rotulos";
+import { ROTULO_NIVEL_CURTO, ehSdr, ehVendedor } from "@/lib/rotulos";
 import { sair } from "@/app/(auth)/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -12,8 +12,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ];
   const f = perfil.funcao;
   if (perfil.nivel_acesso === "colaborador") {
-    if (f === "sdr") itens.push({ href: "/sdr", rotulo: "Meus números", icone: "sdr" });
-    if (f === "closer" || f === "vendedor") itens.push({ href: "/vendas", rotulo: "Minhas vendas", icone: "vendas" });
+    if (ehSdr(f)) itens.push({ href: "/sdr", rotulo: "Meus números", icone: "sdr" });
+    if (ehVendedor(f)) itens.push({ href: "/vendas", rotulo: "Minhas vendas", icone: "vendas" });
     itens.push({ href: "/performance", rotulo: "Minhas metas", icone: "metas" });
     itens.push({ href: "/semanal", rotulo: "Semana da equipe", icone: "semanal" });
     itens.push({ href: "/lideranca", rotulo: "Meu desenvolvimento", icone: "lideranca" });

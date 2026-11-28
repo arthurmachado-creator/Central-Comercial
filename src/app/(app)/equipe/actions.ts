@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigirGestor } from "@/lib/sessao";
-import { FUNCOES, NIVEIS } from "@/lib/rotulos";
+import { FUNCOES, NIVEIS, ehVendedor } from "@/lib/rotulos";
 import { lerMoeda, mensagemErro } from "@/lib/formato";
 import { semAcento } from "@/lib/pessoas";
 import { salvarMetaIndividual } from "@/app/(app)/metas/painel-actions";
@@ -72,7 +72,7 @@ export async function salvarColaborador(_: EstadoForm, form: FormData): Promise<
   if (id && dados.supervisor_id === id) return { erro: "A pessoa não pode ser supervisora de si mesma.", campos };
   // Meta mensal de vendas (só para closer e vendedor)
   const metaTexto = String(form.get("meta_vendas") ?? "").trim();
-  const vende = dados.funcao === "closer" || dados.funcao === "vendedor";
+  const vende = ehVendedor(dados.funcao);
   if (vende && metaTexto) {
     const v = lerMoeda(metaTexto);
     if (v === null || !Number.isFinite(v) || v <= 0) return { erro: "Meta de vendas inválida. Use, por exemplo, 50.000,00.", campos };

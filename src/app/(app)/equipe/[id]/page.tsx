@@ -8,7 +8,7 @@ import { listarOperacoes } from "@/lib/pessoas";
 import { lerMetaIndividualMensal } from "@/app/(app)/metas/painel-actions";
 import { AcoesColaborador } from "./acoes";
 import { dataBR, hojeISO, intervalo, moeda, num, pct } from "@/lib/formato";
-import { ROTULO_FUNCAO, ROTULO_NIVEL_CURTO, ROTULO_PRESENCA, ROTULO_REGISTRO, type Funcao, type Nivel } from "@/lib/rotulos";
+import { ROTULO_FUNCAO, ROTULO_NIVEL_CURTO, ROTULO_PRESENCA, ROTULO_REGISTRO, type Funcao, type Nivel, ehVendedor } from "@/lib/rotulos";
 
 export const metadata = { title: "Colaborador" };
 
@@ -76,7 +76,7 @@ export default async function ColaboradorPage({ params, searchParams }: { params
             <section id="editar" className="cartao scroll-mt-6 p-6">
               <h2 className="mb-4 font-bold">Editar usuário</h2>
               <FormColaborador
-                valores={{ ...c, meta_vendas: c.funcao === "closer" || c.funcao === "vendedor" ? await lerMetaIndividualMensal(c.id, "faturamento") : null }}
+                valores={{ ...c, meta_vendas: ehVendedor(c.funcao) ? await lerMetaIndividualMensal(c.id, "faturamento") : null }}
                 equipes={(equipes.data ?? []) as { id: string; nome: string }[]}
                 supervisores={(supervisores.data ?? []) as { id: string; nome_completo: string }[]}
                 podeDefinirAdmin={perfil.admin_sistema}

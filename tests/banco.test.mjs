@@ -60,6 +60,8 @@ await db.exec(migracao("0015_metas_sdr.sql"));
 await db.exec(migracao("0015_metas_sdr.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0016_kanban.sql"));
 await db.exec(migracao("0016_kanban.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0017_funcao_sdr_closer.sql"));
+await db.exec(migracao("0017_funcao_sdr_closer.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -465,6 +467,18 @@ const kVe = await como(uSdr1, () => q("select titulo from kanban_cartoes where d
 espera(kVe.length === 2 && !kVe.some((x) => x.titulo === "Meta da Bia"), "SDR vê o cartão dele e o do time, não o do colega", JSON.stringify(kVe));
 const kVolta = await como(uGestor, () => q("update kanban_cartoes set status = 'a_cumprir' where id = $1 returning concluido_em", [kSdr.id]));
 espera(kVolta[0].concluido_em === null, "voltar para A cumprir limpa a data de conclusão");
+
+console.log("\n25. Função SDR/Closer");
+const [sc] = await q("insert into colaboradores (nome_completo, funcao, equipe_id) values ('Duda Híbrida','sdr_closer',$1) returning id", [ids.eA]);
+await como(uGestor, () => q("insert into reunioes (lead_nome, closer_id, sdr_id, agendada_em, data_hora, status, resultado, valor) values ('Lead Híbrido', $1, $1, '2026-11-24', '2026-11-25 10:00-03', 'realizada', 'venda', 2500)", [sc.id]));
+const [noSdr] = await como(uGestor, () => q("select reunioes_agendadas, reunioes_realizadas from desempenho_sdr('2026-11-23','2026-11-29') where colaborador_id = $1", [sc.id]));
+const [naVenda] = await como(uGestor, () => q("select vendas, faturamento from desempenho_vendas('2026-11-23','2026-11-29') where colaborador_id = $1", [sc.id]));
+espera(noSdr && Number(noSdr.reunioes_realizadas) === 1, "SDR/Closer aparece no Painel dos SDRs", JSON.stringify(noSdr));
+espera(naVenda && Number(naVenda.faturamento) === 2500, "SDR/Closer aparece em Vendas", JSON.stringify(naVenda));
+const [mp] = await q("select metrica_principal('sdr_closer') m");
+espera(mp.m === "faturamento", "métrica principal do SDR/Closer é o faturamento");
+const [dcHib] = await como(uGestor, () => q("select count(*)::int n from desempenho_colaboradores('2026-11-23','2026-11-29', null, null) where colaborador_id = $1", [sc.id]));
+espera(dcHib.n === 1, "SDR/Closer entra no desempenho geral do time");
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);
