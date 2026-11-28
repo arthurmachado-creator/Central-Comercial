@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigirGestor } from "@/lib/sessao";
-import { FUNCOES, NIVEIS, ehVendedor } from "@/lib/rotulos";
+import { FUNCOES, NIVEIS, ehVendedor, funcaoDePapeis } from "@/lib/rotulos";
 import { lerMoeda, mensagemErro } from "@/lib/formato";
 import { semAcento } from "@/lib/pessoas";
 import { salvarMetaIndividual } from "@/app/(app)/metas/painel-actions";
@@ -62,18 +62,18 @@ export async function salvarColaborador(_: EstadoForm, form: FormData): Promise<
   // Papel em cada operação (SDR ou Closer); só vale para operações da lista
   let papeisBrutos: Record<string, unknown> = {};
   try { papeisBrutos = JSON.parse(String(form.get("papeis_operacao") ?? "{}")) ?? {}; } catch { papeisBrutos = {}; }
-  const papeis_operacao: Record<string, "sdr" | "closer"> = {};
+  const papeis_operacao: Record<string, "sdr" | "closer" | "inside_sales"> = {};
   for (const o of operacoes) {
     const chave = Object.keys(papeisBrutos).find((k) => semAcento(k) === semAcento(o));
     const v = chave ? papeisBrutos[chave] : undefined;
-    if (v === "sdr" || v === "closer") papeis_operacao[o] = v;
+    if (v === "sdr" || v === "closer" || v === "inside_sales") papeis_operacao[o] = v;
   }
   campos.papeis_operacao = JSON.stringify(papeis_operacao);
 
   const { id, email, ...resto0 } = p.data;
   // Com papéis marcados, a função segue eles: SDR numa e Closer noutra = SDR/Closer (líderes mantêm a função)
   const vals = Object.values(papeis_operacao);
-  const funcaoDosPapeis = !vals.length ? null : vals.includes("sdr") && vals.includes("closer") ? "sdr_closer" : vals.includes("sdr") ? "sdr" : "closer";
+  const funcaoDosPapeis = funcaoDePapeis(vals);
   const funcao = funcaoDosPapeis && !["supervisor", "gestor"].includes(resto0.funcao) ? funcaoDosPapeis : resto0.funcao;
   const resto = { ...resto0, funcao, operacoes, operacao: operacoes[0] ?? null, papeis_operacao };
   // O e-mail só vai para o banco quando o campo está na tela (gestor/supervisor ou quem já tem e-mail)

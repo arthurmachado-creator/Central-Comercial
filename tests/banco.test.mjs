@@ -64,6 +64,8 @@ await db.exec(migracao("0017_funcao_sdr_closer.sql"));
 await db.exec(migracao("0017_funcao_sdr_closer.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0018_papel_por_operacao.sql"));
 await db.exec(migracao("0018_papel_por_operacao.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0019_inside_sales.sql"));
+await db.exec(migracao("0019_inside_sales.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -488,6 +490,15 @@ const [pp] = await q("select funcao, papeis_operacao->>'Cliente Alfa' a, papeis_
 espera(pp.funcao === "sdr_closer" && pp.a === "closer" && pp.b === "sdr", "pessoa é closer numa operação e SDR noutra", JSON.stringify(pp));
 await deveFalhar("papel diferente de sdr/closer é recusado", () => como(uGestor, () => q("update colaboradores set papeis_operacao = '{\"Cliente Alfa\":\"gerente\"}' where id = $1", [sc.id])), "papeis_operacao_validos");
 await deveFalhar("papéis precisam ser um objeto", () => como(uGestor, () => q("update colaboradores set papeis_operacao = '[]' where id = $1", [sc.id])), "papeis_operacao_objeto");
+
+console.log("\n27. Função Inside Sales");
+const [is] = await q("insert into colaboradores (nome_completo, funcao, equipe_id, operacoes, papeis_operacao) values ('Iara Inside','inside_sales',$1, array['Cliente Gama'], '{\"Cliente Gama\":\"inside_sales\"}') returning id", [ids.eA]);
+await como(uGestor, () => q("insert into reunioes (lead_nome, closer_id, sdr_id, agendada_em, data_hora, status, resultado, valor) values ('Lead Inside', $1, $1, '2026-11-24', '2026-11-25 11:00-03', 'realizada', 'venda', 1800)", [is.id]));
+const [isSdr] = await como(uGestor, () => q("select reunioes_realizadas from desempenho_sdr('2026-11-23','2026-11-29') where colaborador_id = $1", [is.id]));
+const [isVen] = await como(uGestor, () => q("select faturamento from desempenho_vendas('2026-11-23','2026-11-29') where colaborador_id = $1", [is.id]));
+espera(isSdr && Number(isSdr.reunioes_realizadas) === 1 && isVen && Number(isVen.faturamento) === 1800, "Inside Sales aparece no Painel dos SDRs e em Vendas", JSON.stringify({ isSdr, isVen }));
+const [mpi] = await q("select metrica_principal('inside_sales') m");
+espera(mpi.m === "faturamento", "métrica principal do Inside Sales é o faturamento");
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

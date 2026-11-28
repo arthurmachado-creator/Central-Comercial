@@ -45,16 +45,18 @@ export async function listarOperacoes(supabase: SupabaseClient): Promise<string[
 
 /** Operações de cada pessoa visível ao usuário (id → lista) */
 export async function operacoesPorPessoa(supabase: SupabaseClient, papel?: "sdr" | "closer"): Promise<Map<string, string[]>> {
+  // Inside Sales prospecta e fecha: vale tanto para "sdr" quanto para "closer"
+  const serve = (p: string | undefined) => !papel || !p || p === papel || p === "inside_sales";
   type Linha = { id: string; operacao?: string | null; operacoes?: string[] | null; papeis_operacao?: Record<string, string> | null };
   let r = await supabase.from("colaboradores").select("id, operacao, operacoes, papeis_operacao").eq("ativo", true);
   if (r.error?.code === "42703") r = (await supabase.from("colaboradores").select("id, operacao, operacoes").eq("ativo", true)) as unknown as typeof r;
   if (r.error?.code === "42703") r = (await supabase.from("colaboradores").select("id, operacao").eq("ativo", true)) as unknown as typeof r;
   if (r.error) return new Map();
   // Com papel pedido (ex.: closer), só as operações em que a pessoa tem esse papel (ou ainda sem papel marcado)
-  return new Map(((r.data ?? []) as Linha[]).map((c) => [c.id, operacoesDe(c).filter((o) => !papel || !c.papeis_operacao?.[o] || c.papeis_operacao[o] === papel)]));
+  return new Map(((r.data ?? []) as Linha[]).map((c) => [c.id, operacoesDe(c).filter((o) => serve(c.papeis_operacao?.[o]))]));
 }
 
-export const ROTULO_PAPEL: Record<string, string> = { sdr: "SDR", closer: "Closer" };
+export const ROTULO_PAPEL: Record<string, string> = { sdr: "SDR", closer: "Closer", inside_sales: "Inside Sales" };
 
 /** Operações de uma pessoa (a lista nova, ou o campo antigo de uma só) */
 export function operacoesDe(c: { operacao?: string | null; operacoes?: string[] | null }): string[] {

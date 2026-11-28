@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 
-export type Papel = "sdr" | "closer";
+export type Papel = "sdr" | "closer" | "inside_sales";
+const ROTULO: Record<Papel, string> = { sdr: "SDR", closer: "Closer", inside_sales: "Inside Sales" };
 export type Papeis = Record<string, Papel>;
 
 /**
@@ -59,7 +60,7 @@ export function CampoOperacoes({
             <li key={o} className="inline-flex items-center gap-1 rounded-full border border-marca-600 bg-marca-50 py-1 pl-3 pr-1 text-sm font-semibold">
               {o}
               <span className="ml-1 inline-flex overflow-hidden rounded-full border border-slate-300 text-[11px]" role="group" aria-label={`Papel em ${o}`}>
-                {(["sdr", "closer"] as Papel[]).map((p) => (
+                {(["sdr", "closer", "inside_sales"] as Papel[]).map((p) => (
                   <button
                     key={p}
                     type="button"
@@ -67,7 +68,7 @@ export function CampoOperacoes({
                     onClick={() => trocarPapel(o, p)}
                     className={`px-2 py-0.5 font-bold ${papeis[o] === p ? "bg-marca-600 text-tinta" : "text-slate-500 hover:text-slate-900"}`}
                   >
-                    {p === "sdr" ? "SDR" : "Closer"}
+                    {ROTULO[p]}
                   </button>
                 ))}
               </span>
@@ -96,7 +97,7 @@ export function CampoOperacoes({
         <p className="mt-1 text-xs text-red-600">{aviso}</p>
       ) : (
         <p className="mt-1 text-xs text-slate-500">
-          A pessoa pode ter várias operações. Em cada uma, marque se ela é <strong>SDR</strong> ou <strong>Closer</strong>: quem é SDR numa e Closer noutra vira SDR/Closer.
+          A pessoa pode ter várias operações. Em cada uma, marque se ela é <strong>SDR</strong>, <strong>Closer</strong> ou <strong>Inside Sales</strong> (prospecta e fecha): quem é SDR numa e Closer noutra vira SDR/Closer.
         </p>
       )}
     </div>

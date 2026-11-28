@@ -1,6 +1,6 @@
-export const FUNCOES = ["sdr", "closer", "sdr_closer", "vendedor", "supervisor", "gestor"] as const;
+export const FUNCOES = ["sdr", "closer", "sdr_closer", "inside_sales", "vendedor", "supervisor", "gestor"] as const;
 /** Opções do cadastro (vendedor, supervisor e gestor ficam só para quem já tem) */
-export const FUNCOES_CADASTRO = ["sdr", "closer", "sdr_closer"] as const;
+export const FUNCOES_CADASTRO = ["sdr", "closer", "sdr_closer", "inside_sales"] as const;
 export const NIVEIS = ["gestor", "supervisor", "colaborador"] as const;
 export type Funcao = (typeof FUNCOES)[number];
 export type Nivel = (typeof NIVEIS)[number];
@@ -9,17 +9,28 @@ export const ROTULO_FUNCAO: Record<Funcao, string> = {
   sdr: "SDR",
   closer: "Closer",
   sdr_closer: "SDR/Closer",
+  inside_sales: "Inside Sales",
   vendedor: "Vendedor",
   supervisor: "Supervisor",
   gestor: "Gestor",
 };
 
 /** Prospecta (entra no Painel dos SDRs) */
-export const ehSdr = (f: string | null | undefined) => f === "sdr" || f === "sdr_closer";
+export const ehSdr = (f: string | null | undefined) => f === "sdr" || f === "sdr_closer" || f === "inside_sales";
 /** Vende (entra em Vendas) */
-export const ehVendedor = (f: string | null | undefined) => f === "closer" || f === "vendedor" || f === "sdr_closer";
+export const ehVendedor = (f: string | null | undefined) => f === "closer" || f === "vendedor" || f === "sdr_closer" || f === "inside_sales";
 /** Funções do time comercial (SDR, closer, vendedor e SDR/Closer) */
-export const FUNCOES_COMERCIAIS = ["sdr", "closer", "vendedor", "sdr_closer"];
+/**
+ * Função da pessoa a partir dos papéis nas operações:
+ * todos iguais = aquele papel; SDR + Closer = SDR/Closer; com Inside Sales misturado = Inside Sales (já faz os dois).
+ */
+export function funcaoDePapeis(papeis: string[]): "sdr" | "closer" | "sdr_closer" | "inside_sales" | null {
+  if (!papeis.length) return null;
+  if (papeis.includes("inside_sales")) return "inside_sales";
+  const s = papeis.includes("sdr"), c = papeis.includes("closer");
+  return s && c ? "sdr_closer" : s ? "sdr" : "closer";
+}
+export const FUNCOES_COMERCIAIS = ["sdr", "closer", "vendedor", "sdr_closer", "inside_sales"];
 
 export const ROTULO_NIVEL: Record<Nivel, string> = {
   gestor: "Gestor (acesso total)",

@@ -50,7 +50,7 @@ export async function Individual({
   });
   const linhas = [...porDia.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   const maxProsp = Math.max(1, ...linhas.map(([, v]) => v.prosp));
-  const ehVendedor = c.funcao === "closer" || c.funcao === "vendedor" || c.funcao === "sdr_closer";
+  const ehVendedor = c.funcao === "closer" || c.funcao === "vendedor" || c.funcao === "sdr_closer" || c.funcao === "inside_sales";
   const base = d ? d.dias_presente + d.dias_atrasado + d.dias_ausente : 0;
   const assid = d && base ? Math.round(((d.dias_presente + d.dias_atrasado) / base) * 1000) / 10 : null;
 

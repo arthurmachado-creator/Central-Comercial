@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { salvarColaborador, type EstadoForm } from "./actions";
 import { Aviso } from "@/components/aviso";
 import { CampoOperacoes, type Papeis } from "@/components/campo-operacoes";
-import { NIVEIS, ROTULO_FUNCAO, ROTULO_NIVEL, ehVendedor, FUNCOES_CADASTRO } from "@/lib/rotulos";
+import { NIVEIS, ROTULO_FUNCAO, ROTULO_NIVEL, ehVendedor, FUNCOES_CADASTRO, funcaoDePapeis } from "@/lib/rotulos";
 
 export type ValoresColaborador = {
   id?: string;
@@ -21,7 +21,7 @@ export type ValoresColaborador = {
   admin_sistema?: boolean;
   operacao?: string | null;
   operacoes?: string[] | null;
-  papeis_operacao?: Record<string, "sdr" | "closer"> | null;
+  papeis_operacao?: Record<string, "sdr" | "closer" | "inside_sales"> | null;
   meta_vendas?: number | null;
 };
 
@@ -55,7 +55,7 @@ export function FormColaborador({
   const funcaoDosPapeis = (p: Papeis) => {
     const vs = Object.values(p);
     if (!vs.length) return null;
-    return vs.includes("sdr") && vs.includes("closer") ? "sdr_closer" : vs.includes("sdr") ? "sdr" : "closer";
+    return funcaoDePapeis(vs);
   };
   const funcaoEditavelPorPapel = (FUNCOES_CADASTRO as readonly string[]).includes(funcao) || funcao === "vendedor";
   const [porPapel, setPorPapel] = useState(() => funcaoEditavelPorPapel && funcaoDosPapeis(papeisIniciais) !== null);
@@ -72,7 +72,7 @@ export function FormColaborador({
           iniciais={estado?.campos ? (estado.campos.operacoes ? estado.campos.operacoes.split("\n") : []) : valores?.operacoes?.length ? valores.operacoes : valores?.operacao ? [valores.operacao] : []}
           sugestoes={operacoes}
           papeisIniciais={papeisIniciais}
-          papelPadrao={funcao === "closer" || funcao === "vendedor" ? "closer" : "sdr"}
+          papelPadrao={funcao === "closer" || funcao === "vendedor" ? "closer" : funcao === "inside_sales" ? "inside_sales" : "sdr"}
           aoMudarPapeis={(p) => {
             const f = funcaoDosPapeis(p);
             if (!funcaoEditavelPorPapel) return;
