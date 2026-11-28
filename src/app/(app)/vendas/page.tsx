@@ -49,7 +49,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
     ),
     lider ? supabase.from("equipes").select("id, nome").eq("ativo", true).order("nome") : Promise.resolve({ data: [] }),
     diretorio(supabase),
-    operacoesPorPessoa(supabase),
+    operacoesPorPessoa(supabase, "closer"),
   ]);
   const todosRpc = ((raw ?? []) as Linha[]).sort((a, b) => Number(b.faturamento) - Number(a.faturamento) || b.vendas - a.vendas);
   // Vendedor escolhido no filtro (closer/vendedor vê sempre o próprio)

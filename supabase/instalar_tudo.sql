@@ -1,4 +1,4 @@
--- INSTALAÇÃO COMPLETA DO BANCO (gerado de supabase/migrations: 0001_estrutura.sql, 0002_permissoes.sql, 0003_presenca_treinamentos.sql, 0004_rotina_do_time.sql, 0005_prospeccao_reunioes_vendas.sql, 0006_metas_alertas.sql, 0007_gestao_lider.sql, 0008_gestao_semanal.sql, 0009_operacao_colaborador.sql, 0010_canais_metas_painel.sql, 0011_agenda_interna.sql, 0012_varias_operacoes.sql, 0013_sugestao_semana.sql, 0014_meta_semanal.sql, 0015_metas_sdr.sql, 0016_kanban.sql, 0017_funcao_sdr_closer.sql)
+-- INSTALAÇÃO COMPLETA DO BANCO (gerado de supabase/migrations: 0001_estrutura.sql, 0002_permissoes.sql, 0003_presenca_treinamentos.sql, 0004_rotina_do_time.sql, 0005_prospeccao_reunioes_vendas.sql, 0006_metas_alertas.sql, 0007_gestao_lider.sql, 0008_gestao_semanal.sql, 0009_operacao_colaborador.sql, 0010_canais_metas_painel.sql, 0011_agenda_interna.sql, 0012_varias_operacoes.sql, 0013_sugestao_semana.sql, 0014_meta_semanal.sql, 0015_metas_sdr.sql, 0016_kanban.sql, 0017_funcao_sdr_closer.sql, 0018_papel_por_operacao.sql)
 -- Use num projeto NOVO: cole tudo no SQL Editor e clique em Run.
 -- Num projeto que já tem as migrações anteriores, rode só os arquivos novos da pasta migrations.
 
@@ -2300,3 +2300,36 @@ language sql stable as $$
   union all select * from a13 union all select * from a14
 $$;
 
+
+
+-- ===== 0018_papel_por_operacao.sql =====
+-- =====================================================================
+-- Papel em cada operação: a mesma pessoa pode ser closer numa operação
+-- e SDR em outra. Guarda { "Cliente Alfa": "closer", "Cliente Beta": "sdr" }.
+-- A função da pessoa (SDR, Closer ou SDR/Closer) passa a seguir esses papéis.
+-- Pode ser rodado mais de uma vez sem erro.
+-- =====================================================================
+
+alter table public.colaboradores add column if not exists papeis_operacao jsonb not null default '{}'::jsonb;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'colaboradores_papeis_operacao_objeto') then
+    alter table public.colaboradores
+      add constraint colaboradores_papeis_operacao_objeto check (jsonb_typeof(papeis_operacao) = 'object');
+  end if;
+end $$;
+
+-- Só aceita os papéis sdr e closer
+create or replace function public.papeis_validos(p jsonb) returns boolean
+language sql immutable as $$
+  select not exists (select 1 from jsonb_each_text(coalesce(p, '{}'::jsonb)) e where e.value not in ('sdr', 'closer'))
+$$;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'colaboradores_papeis_operacao_validos') then
+    alter table public.colaboradores
+      add constraint colaboradores_papeis_operacao_validos check (public.papeis_validos(papeis_operacao));
+  end if;
+end $$;

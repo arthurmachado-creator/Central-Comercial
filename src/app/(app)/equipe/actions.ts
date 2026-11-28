@@ -59,8 +59,23 @@ export async function salvarColaborador(_: EstadoForm, form: FormData): Promise<
   if (operacoes.some((o) => o.length > 120)) return { erro: "Nome de operação muito longo (máximo 120 caracteres).", campos };
   if (operacoes.length > 30) return { erro: "Máximo de 30 operações por pessoa.", campos };
 
+  // Papel em cada operação (SDR ou Closer); só vale para operações da lista
+  let papeisBrutos: Record<string, unknown> = {};
+  try { papeisBrutos = JSON.parse(String(form.get("papeis_operacao") ?? "{}")) ?? {}; } catch { papeisBrutos = {}; }
+  const papeis_operacao: Record<string, "sdr" | "closer"> = {};
+  for (const o of operacoes) {
+    const chave = Object.keys(papeisBrutos).find((k) => semAcento(k) === semAcento(o));
+    const v = chave ? papeisBrutos[chave] : undefined;
+    if (v === "sdr" || v === "closer") papeis_operacao[o] = v;
+  }
+  campos.papeis_operacao = JSON.stringify(papeis_operacao);
+
   const { id, email, ...resto0 } = p.data;
-  const resto = { ...resto0, operacoes, operacao: operacoes[0] ?? null };
+  // Com papéis marcados, a função segue eles: SDR numa e Closer noutra = SDR/Closer (líderes mantêm a função)
+  const vals = Object.values(papeis_operacao);
+  const funcaoDosPapeis = !vals.length ? null : vals.includes("sdr") && vals.includes("closer") ? "sdr_closer" : vals.includes("sdr") ? "sdr" : "closer";
+  const funcao = funcaoDosPapeis && !["supervisor", "gestor"].includes(resto0.funcao) ? funcaoDosPapeis : resto0.funcao;
+  const resto = { ...resto0, funcao, operacoes, operacao: operacoes[0] ?? null, papeis_operacao };
   // O e-mail só vai para o banco quando o campo está na tela (gestor/supervisor ou quem já tem e-mail)
   const base = form.has("email") ? { ...resto, email } : resto;
   // Só o administrador do sistema vê e muda a caixa "Administrador do sistema"

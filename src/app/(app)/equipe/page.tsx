@@ -4,14 +4,14 @@ import { exigirPerfil } from "@/lib/sessao";
 import { Cabecalho } from "@/components/cabecalho";
 import { Aviso } from "@/components/aviso";
 import { dataBR } from "@/lib/formato";
-import { listarOperacoes, operacoesDe, semAcento } from "@/lib/pessoas";
+import { listarOperacoes, operacoesDe, semAcento, ROTULO_PAPEL } from "@/lib/pessoas";
 import { FUNCOES, ROTULO_FUNCAO, ROTULO_NIVEL_CURTO, type Funcao, type Nivel } from "@/lib/rotulos";
 
 export const metadata = { title: "Admin" };
 
 type Linha = {
   id: string; nome_completo: string; email: string | null; cargo: string | null; funcao: Funcao; nivel_acesso: Nivel;
-  data_admissao: string | null; ativo: boolean; user_id: string | null; admin_sistema?: boolean; operacao?: string | null; operacoes?: string[] | null;
+  data_admissao: string | null; ativo: boolean; user_id: string | null; admin_sistema?: boolean; operacao?: string | null; operacoes?: string[] | null; papeis_operacao?: Record<string, string> | null;
   equipe: { nome: string } | null; supervisor: { nome_completo: string } | null;
 };
 
@@ -41,11 +41,12 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
   };
 
   let [{ data, error }, { data: equipes }, operacoes] = await Promise.all([
-    consulta("operacoes, operacao, "),
+    consulta("operacoes, operacao, papeis_operacao, "),
     supabase.from("equipes").select("id, nome").order("nome"),
     listarOperacoes(supabase),
   ]);
-  // Banco ainda sem a lista de operações (0012) ou sem o campo Operação (0009)
+  // Banco ainda sem os papéis (0018), sem a lista de operações (0012) ou sem o campo Operação (0009)
+  if (error?.code === "42703") ({ data, error } = await consulta("operacoes, operacao, "));
   if (error?.code === "42703") ({ data, error } = await consulta("operacao, "));
   if (error?.code === "42703") ({ data, error } = await consulta(""));
   const linhas = ((data ?? []) as unknown as Linha[]).filter((c) => {
@@ -129,7 +130,7 @@ export default async function EquipePage({ searchParams }: { searchParams: Promi
                       {operacoesDe(c).length ? (
                         <span className="flex flex-wrap gap-1">
                           {operacoesDe(c).map((o) => (
-                            <Link key={o} href={`/equipe?op=${encodeURIComponent(o)}`} className={`rounded-full border px-2 py-0.5 text-xs font-semibold hover:border-marca-600 hover:text-marca-600 ${operacao && semAcento(o) === semAcento(operacao) ? "border-marca-600 text-marca-600" : "border-slate-300"}`}>{o}</Link>
+                            <Link key={o} href={`/equipe?op=${encodeURIComponent(o)}`} className={`rounded-full border px-2 py-0.5 text-xs font-semibold hover:border-marca-600 hover:text-marca-600 ${operacao && semAcento(o) === semAcento(operacao) ? "border-marca-600 text-marca-600" : "border-slate-300"}`}>{o}{c.papeis_operacao?.[o] ? <span className="ml-1 text-[10px] font-bold uppercase text-marca-600">{ROTULO_PAPEL[c.papeis_operacao[o]]}</span> : null}</Link>
                           ))}
                         </span>
                       ) : <span className="text-slate-400">—</span>}

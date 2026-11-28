@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { salvarColaborador, type EstadoForm } from "./actions";
 import { Aviso } from "@/components/aviso";
-import { CampoOperacoes } from "@/components/campo-operacoes";
+import { CampoOperacoes, type Papeis } from "@/components/campo-operacoes";
 import { NIVEIS, ROTULO_FUNCAO, ROTULO_NIVEL, ehVendedor, FUNCOES_CADASTRO } from "@/lib/rotulos";
 
 export type ValoresColaborador = {
@@ -21,6 +21,7 @@ export type ValoresColaborador = {
   admin_sistema?: boolean;
   operacao?: string | null;
   operacoes?: string[] | null;
+  papeis_operacao?: Record<string, "sdr" | "closer"> | null;
   meta_vendas?: number | null;
 };
 
@@ -46,6 +47,18 @@ export function FormColaborador({
   const mostrarEmail = nivel !== "colaborador" || Boolean(valores?.email);
   const [funcao, setFuncao] = useState(s("funcao") || "sdr");
   const vende = ehVendedor(funcao);
+  // Papel em cada operação: com operações marcadas, a função segue os papéis (SDR, Closer ou SDR/Closer)
+  const papeisIniciais: Papeis = (() => {
+    if (estado?.campos?.papeis_operacao) { try { return JSON.parse(estado.campos.papeis_operacao); } catch { return {}; } }
+    return (valores?.papeis_operacao ?? {}) as Papeis;
+  })();
+  const funcaoDosPapeis = (p: Papeis) => {
+    const vs = Object.values(p);
+    if (!vs.length) return null;
+    return vs.includes("sdr") && vs.includes("closer") ? "sdr_closer" : vs.includes("sdr") ? "sdr" : "closer";
+  };
+  const funcaoEditavelPorPapel = (FUNCOES_CADASTRO as readonly string[]).includes(funcao) || funcao === "vendedor";
+  const [porPapel, setPorPapel] = useState(() => funcaoEditavelPorPapel && funcaoDosPapeis(papeisIniciais) !== null);
 
   return (
     <form action={acao} className="grid gap-4 sm:grid-cols-2" noValidate key={estado?.ok ?? "form"}>
@@ -58,11 +71,20 @@ export function FormColaborador({
         <CampoOperacoes
           iniciais={estado?.campos ? (estado.campos.operacoes ? estado.campos.operacoes.split("\n") : []) : valores?.operacoes?.length ? valores.operacoes : valores?.operacao ? [valores.operacao] : []}
           sugestoes={operacoes}
+          papeisIniciais={papeisIniciais}
+          papelPadrao={funcao === "closer" || funcao === "vendedor" ? "closer" : "sdr"}
+          aoMudarPapeis={(p) => {
+            const f = funcaoDosPapeis(p);
+            if (!funcaoEditavelPorPapel) return;
+            setPorPapel(f !== null);
+            if (f) setFuncao(f);
+          }}
         />
       </div>
       <div>
         <label htmlFor="funcao" className="rotulo">Função *</label>
-        <select id="funcao" name="funcao" value={funcao} onChange={(e) => setFuncao(e.target.value)} className="campo">
+        {porPapel && <input type="hidden" name="funcao" value={funcao} />}
+        <select id="funcao" name={porPapel ? undefined : "funcao"} value={funcao} onChange={(e) => setFuncao(e.target.value)} disabled={porPapel} className="campo disabled:opacity-70">
           {FUNCOES_CADASTRO.map((f) => (
             <option key={f} value={f}>{ROTULO_FUNCAO[f]}</option>
           ))}

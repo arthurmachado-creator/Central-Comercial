@@ -62,6 +62,8 @@ await db.exec(migracao("0016_kanban.sql"));
 await db.exec(migracao("0016_kanban.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0017_funcao_sdr_closer.sql"));
 await db.exec(migracao("0017_funcao_sdr_closer.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0018_papel_por_operacao.sql"));
+await db.exec(migracao("0018_papel_por_operacao.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -479,6 +481,13 @@ const [mp] = await q("select metrica_principal('sdr_closer') m");
 espera(mp.m === "faturamento", "métrica principal do SDR/Closer é o faturamento");
 const [dcHib] = await como(uGestor, () => q("select count(*)::int n from desempenho_colaboradores('2026-11-23','2026-11-29', null, null) where colaborador_id = $1", [sc.id]));
 espera(dcHib.n === 1, "SDR/Closer entra no desempenho geral do time");
+
+console.log("\n26. Papel por operação");
+await como(uGestor, () => q("update colaboradores set funcao = 'sdr_closer', operacoes = array['Cliente Alfa','Cliente Beta'], papeis_operacao = '{\"Cliente Alfa\":\"closer\",\"Cliente Beta\":\"sdr\"}' where id = $1", [sc.id]));
+const [pp] = await q("select funcao, papeis_operacao->>'Cliente Alfa' a, papeis_operacao->>'Cliente Beta' b from colaboradores where id = $1", [sc.id]);
+espera(pp.funcao === "sdr_closer" && pp.a === "closer" && pp.b === "sdr", "pessoa é closer numa operação e SDR noutra", JSON.stringify(pp));
+await deveFalhar("papel diferente de sdr/closer é recusado", () => como(uGestor, () => q("update colaboradores set papeis_operacao = '{\"Cliente Alfa\":\"gerente\"}' where id = $1", [sc.id])), "papeis_operacao_validos");
+await deveFalhar("papéis precisam ser um objeto", () => como(uGestor, () => q("update colaboradores set papeis_operacao = '[]' where id = $1", [sc.id])), "papeis_operacao_objeto");
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

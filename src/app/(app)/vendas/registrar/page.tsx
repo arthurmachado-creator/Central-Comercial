@@ -15,7 +15,7 @@ export default async function RegistrarVendaPage({ searchParams }: { searchParam
   const vende = ehVendedor(perfil.funcao);
   if (!lider && !vende) redirect("/vendas");
   const sp = await searchParams;
-  const [time, opsPorPessoa, todasOperacoes] = await Promise.all([diretorio(supabase), operacoesPorPessoa(supabase), listarOperacoes(supabase)]);
+  const [time, opsPorPessoa, todasOperacoes] = await Promise.all([diretorio(supabase), operacoesPorPessoa(supabase, "closer"), listarOperacoes(supabase)]);
   const vendedores = time.filter((t) => ehVendedor(t.funcao));
   const inicial = lider ? (ehUUID(sp.pessoa) && vendedores.some((v) => v.id === sp.pessoa) ? sp.pessoa! : "") : perfil.id;
   return (

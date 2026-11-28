@@ -2,11 +2,34 @@
 
 import { useState } from "react";
 
-/** Lista de operações: digita e adiciona; cada uma vira uma etiqueta removível. Envia name="operacoes" várias vezes. */
-export function CampoOperacoes({ iniciais, sugestoes }: { iniciais: string[]; sugestoes: string[] }) {
+export type Papel = "sdr" | "closer";
+export type Papeis = Record<string, Papel>;
+
+/**
+ * Lista de operações: digita e adiciona; cada uma vira uma etiqueta removível,
+ * com o papel da pessoa naquela operação (SDR ou Closer).
+ * Envia name="operacoes" várias vezes e name="papeis_operacao" (JSON).
+ */
+export function CampoOperacoes({
+  iniciais, papeisIniciais = {}, sugestoes, papelPadrao, aoMudarPapeis,
+}: {
+  iniciais: string[];
+  papeisIniciais?: Papeis;
+  sugestoes: string[];
+  /** Papel que uma operação nova recebe (vem da função escolhida) */
+  papelPadrao: Papel;
+  aoMudarPapeis?: (p: Papeis) => void;
+}) {
   const [lista, setLista] = useState<string[]>(iniciais);
+  const [papeis, setPapeis] = useState<Papeis>(() => Object.fromEntries(iniciais.filter((o) => papeisIniciais[o]).map((o) => [o, papeisIniciais[o]])));
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
+
+  const atualizar = (novaLista: string[], novosPapeis: Papeis) => {
+    setLista(novaLista);
+    setPapeis(novosPapeis);
+    aoMudarPapeis?.(novosPapeis);
+  };
 
   function adicionar() {
     const v = texto.trim().replace(/\s+/g, " ");
@@ -14,21 +37,41 @@ export function CampoOperacoes({ iniciais, sugestoes }: { iniciais: string[]; su
     if (v.length > 120) return setAviso("Nome muito longo (máximo 120 caracteres).");
     if (lista.some((x) => x.toLowerCase() === v.toLowerCase())) return setAviso("Essa operação já está na lista.");
     if (lista.length >= 30) return setAviso("Máximo de 30 operações.");
-    setLista([...lista, v]);
+    atualizar([...lista, v], { ...papeis, [v]: papelPadrao });
     setTexto("");
     setAviso(null);
   }
+  const tirar = (o: string) => {
+    const { [o]: _, ...resto } = papeis;
+    void _;
+    atualizar(lista.filter((x) => x !== o), resto);
+  };
+  const trocarPapel = (o: string, p: Papel) => atualizar(lista, { ...papeis, [o]: p });
 
   return (
     <div>
       <label htmlFor="nova-operacao" className="rotulo">Operações</label>
       {lista.map((o) => <input key={o} type="hidden" name="operacoes" value={o} />)}
+      <input type="hidden" name="papeis_operacao" value={JSON.stringify(Object.fromEntries(lista.filter((o) => papeis[o]).map((o) => [o, papeis[o]])))} />
       {lista.length > 0 && (
         <ul className="mb-2 flex flex-wrap gap-2">
           {lista.map((o) => (
             <li key={o} className="inline-flex items-center gap-1 rounded-full border border-marca-600 bg-marca-50 py-1 pl-3 pr-1 text-sm font-semibold">
               {o}
-              <button type="button" aria-label={`Tirar ${o}`} onClick={() => setLista(lista.filter((x) => x !== o))} className="rounded-full px-2 text-slate-500 hover:text-red-600">×</button>
+              <span className="ml-1 inline-flex overflow-hidden rounded-full border border-slate-300 text-[11px]" role="group" aria-label={`Papel em ${o}`}>
+                {(["sdr", "closer"] as Papel[]).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={papeis[o] === p}
+                    onClick={() => trocarPapel(o, p)}
+                    className={`px-2 py-0.5 font-bold ${papeis[o] === p ? "bg-marca-600 text-tinta" : "text-slate-500 hover:text-slate-900"}`}
+                  >
+                    {p === "sdr" ? "SDR" : "Closer"}
+                  </button>
+                ))}
+              </span>
+              <button type="button" aria-label={`Tirar ${o}`} onClick={() => tirar(o)} className="rounded-full px-2 text-slate-500 hover:text-red-600">×</button>
             </li>
           ))}
         </ul>
@@ -49,7 +92,13 @@ export function CampoOperacoes({ iniciais, sugestoes }: { iniciais: string[]; su
       <datalist id="lista-operacoes">
         {sugestoes.filter((s) => !lista.includes(s)).map((o) => <option key={o} value={o} />)}
       </datalist>
-      {aviso ? <p className="mt-1 text-xs text-red-600">{aviso}</p> : <p className="mt-1 text-xs text-slate-500">A pessoa pode ter várias. Digite e aperte Enter ou Adicionar; ao digitar aparecem as que já existem.</p>}
+      {aviso ? (
+        <p className="mt-1 text-xs text-red-600">{aviso}</p>
+      ) : (
+        <p className="mt-1 text-xs text-slate-500">
+          A pessoa pode ter várias operações. Em cada uma, marque se ela é <strong>SDR</strong> ou <strong>Closer</strong>: quem é SDR numa e Closer noutra vira SDR/Closer.
+        </p>
+      )}
     </div>
   );
 }
