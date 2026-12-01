@@ -1,4 +1,4 @@
--- INSTALAÇÃO COMPLETA DO BANCO (gerado de supabase/migrations: 0001_estrutura.sql, 0002_permissoes.sql, 0003_presenca_treinamentos.sql, 0004_rotina_do_time.sql, 0005_prospeccao_reunioes_vendas.sql, 0006_metas_alertas.sql, 0007_gestao_lider.sql, 0008_gestao_semanal.sql, 0009_operacao_colaborador.sql, 0010_canais_metas_painel.sql, 0011_agenda_interna.sql, 0012_varias_operacoes.sql, 0013_sugestao_semana.sql, 0014_meta_semanal.sql, 0015_metas_sdr.sql, 0016_kanban.sql, 0017_funcao_sdr_closer.sql, 0018_papel_por_operacao.sql, 0019_inside_sales.sql)
+-- INSTALAÇÃO COMPLETA DO BANCO (gerado de supabase/migrations: 0001_estrutura.sql, 0002_permissoes.sql, 0003_presenca_treinamentos.sql, 0004_rotina_do_time.sql, 0005_prospeccao_reunioes_vendas.sql, 0006_metas_alertas.sql, 0007_gestao_lider.sql, 0008_gestao_semanal.sql, 0009_operacao_colaborador.sql, 0010_canais_metas_painel.sql, 0011_agenda_interna.sql, 0012_varias_operacoes.sql, 0013_sugestao_semana.sql, 0014_meta_semanal.sql, 0015_metas_sdr.sql, 0016_kanban.sql, 0017_funcao_sdr_closer.sql, 0018_papel_por_operacao.sql, 0019_inside_sales.sql, 0020_reunioes_em_lote.sql)
 -- Use num projeto NOVO: cole tudo no SQL Editor e clique em Run.
 -- Num projeto que já tem as migrações anteriores, rode só os arquivos novos da pasta migrations.
 
@@ -2610,3 +2610,16 @@ language sql stable as $$
   union all select * from a13 union all select * from a14
 $$;
 
+
+
+-- ===== 0020_reunioes_em_lote.sql =====
+-- =====================================================================
+-- Reuniões lançadas em lote ("Registrar reuniões"): o líder informa quantas
+-- reuniões a pessoa fez no dia, quantos no-shows etc. Cada reunião vira uma
+-- linha (assim todos os painéis, metas e relatórios contam igual), e todas do
+-- mesmo lançamento levam o mesmo lote_id, para dar para desfazer de uma vez.
+-- Pode ser rodado mais de uma vez sem erro.
+-- =====================================================================
+
+alter table public.reunioes add column if not exists lote_id uuid;
+create index if not exists reunioes_lote_idx on public.reunioes (lote_id) where lote_id is not null;

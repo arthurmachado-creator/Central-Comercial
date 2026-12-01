@@ -66,6 +66,8 @@ await db.exec(migracao("0018_papel_por_operacao.sql"));
 await db.exec(migracao("0018_papel_por_operacao.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0019_inside_sales.sql"));
 await db.exec(migracao("0019_inside_sales.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0020_reunioes_em_lote.sql"));
+await db.exec(migracao("0020_reunioes_em_lote.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -499,6 +501,17 @@ const [isVen] = await como(uGestor, () => q("select faturamento from desempenho_
 espera(isSdr && Number(isSdr.reunioes_realizadas) === 1 && isVen && Number(isVen.faturamento) === 1800, "Inside Sales aparece no Painel dos SDRs e em Vendas", JSON.stringify({ isSdr, isVen }));
 const [mpi] = await q("select metrica_principal('inside_sales') m");
 espera(mpi.m === "faturamento", "métrica principal do Inside Sales é o faturamento");
+
+console.log("\n28. Reuniões lançadas em lote");
+const lote = "11111111-2222-3333-4444-555555555555";
+const [antesSdr] = await como(uGestor, () => q("select reunioes_realizadas r, no_show n from desempenho_sdr('2026-11-30','2026-11-30') where colaborador_id = $1", [ids.sdr1]));
+await como(uSup, () => q(`insert into reunioes (lead_nome, sdr_id, agendada_em, data_hora, status, lote_id)
+  select 'Lançamento em lote', $1, '2026-11-30', '2026-11-30 12:00-03', s::status_reuniao, $2
+  from (select 'realizada' s from generate_series(1,5) union all select 'no_show' from generate_series(1,2)) x`, [ids.sdr1, lote]));
+const [depoisSdr] = await como(uGestor, () => q("select reunioes_realizadas r, no_show n from desempenho_sdr('2026-11-30','2026-11-30') where colaborador_id = $1", [ids.sdr1]));
+espera(Number(depoisSdr.r) - Number(antesSdr?.r ?? 0) === 5 && Number(depoisSdr.n) - Number(antesSdr?.n ?? 0) === 2, "lote de 5 feitas e 2 no-show entra no Painel dos SDRs", JSON.stringify({ antesSdr, depoisSdr }));
+const apagLote = await como(uSup, () => q("delete from reunioes where lote_id = $1 returning id", [lote]));
+espera(apagLote.length === 7, "supervisor desfaz o lote inteiro de uma vez");
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

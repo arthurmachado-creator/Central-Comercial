@@ -169,6 +169,9 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
     <>
       <Cabecalho titulo={lider ? "Vendas" : "Minhas vendas"} descricao={rotulo.charAt(0).toUpperCase() + rotulo.slice(1)} acoes={
           <>
+            {lider && (
+              <Link href={`/vendas/registrar-reunioes${pessoa ? `?pessoa=${pessoa}` : ""}`} className="botao-secundario">Registrar reuniões</Link>
+            )}
             {(lider || ehVendedor(perfil.funcao)) && (
               <Link href={`/vendas/registrar${pessoa ? `?pessoa=${pessoa}` : ""}`} className="botao-primario">Registrar venda</Link>
             )}

@@ -106,7 +106,12 @@ export default async function SdrPage({ searchParams }: { searchParams: Promise<
       <Cabecalho
         titulo={lider ? "Painel dos SDRs" : "Minha prospecção"}
         descricao={rotulo.charAt(0).toUpperCase() + rotulo.slice(1)}
-        acoes={<Link href="/prospeccao" className="botao-secundario">Lançar prospecção</Link>}
+        acoes={
+          <>
+            <Link href="/prospeccao" className="botao-secundario">Lançar prospecção</Link>
+            {lider && <Link href={`/vendas/registrar-reunioes${pessoa ? `?pessoa=${pessoa}` : ""}`} className="botao-primario">Registrar reuniões</Link>}
+          </>
+        }
       />
       <FiltroPeriodo caminho="/sdr" periodo={periodo} data={data} equipe={equipe} equipes={lider ? equipes ?? [] : undefined} pessoa={lider ? pessoa : undefined} pessoas={lider ? todos.map((l) => ({ id: l.colaborador_id, nome: l.nome })).sort((a, b) => a.nome.localeCompare(b.nome)) : undefined} />
       <MetaBarra
