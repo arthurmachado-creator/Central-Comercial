@@ -35,16 +35,17 @@ export default async function RegistrarReunioesPage({ searchParams }: { searchPa
   const nome = new Map(time.map((t) => [t.id, t.nome]));
 
   // Agrupa os lançamentos (um por lote)
-  const lotes = new Map<string, { pessoa: string; papel: string; dia: string; operacao: string | null; feitas: number; noShow: number; canceladas: number; quando: string }>();
+  const lotes = new Map<string, { pessoa: string; papel: string; dia: string; operacao: string | null; feitas: number; noShow: number; canceladas: number; reagendadas: number; quando: string }>();
   ((error ? [] : recentes) ?? []).forEach((r: LinhaLote) => {
     const l = lotes.get(r.lote_id) ?? {
       pessoa: nome.get((r.closer_id ?? r.sdr_id)!) ?? "—",
       papel: r.sdr_id && r.closer_id ? "SDR e closer" : r.sdr_id ? "SDR" : "Closer",
-      dia: r.agendada_em, operacao: r.operacao, feitas: 0, noShow: 0, canceladas: 0, quando: r.criado_em,
+      dia: r.agendada_em, operacao: r.operacao, feitas: 0, noShow: 0, canceladas: 0, reagendadas: 0, quando: r.criado_em,
     };
     if (r.status === "realizada") l.feitas++;
     else if (r.status === "no_show") l.noShow++;
     else if (r.status === "cancelada") l.canceladas++;
+    else if (r.status === "remarcada") l.reagendadas++;
     lotes.set(r.lote_id, l);
   });
   const inicial = ehUUID(sp.pessoa) && pessoas.some((p) => p.id === sp.pessoa) ? sp.pessoa! : "";
@@ -53,7 +54,7 @@ export default async function RegistrarReunioesPage({ searchParams }: { searchPa
     <>
       <Cabecalho
         titulo="Registrar reuniões"
-        descricao="Lance de uma vez quantas reuniões a pessoa fez no dia, quantos no-shows e cancelamentos. Entra nos painéis, metas e relatórios."
+        descricao="Lance de uma vez quantas reuniões a pessoa fez no dia, quantos no-shows, cancelamentos e reagendamentos. Entra nos painéis, metas e relatórios."
         acoes={<Link href="/vendas" className="botao-secundario">Voltar</Link>}
       />
       <div className="cartao mb-6 max-w-3xl p-6">
@@ -70,7 +71,7 @@ export default async function RegistrarReunioesPage({ searchParams }: { searchPa
           <div className="overflow-x-auto">
             <table className="tabela">
               <thead>
-                <tr><th>Dia</th><th>Pessoa</th><th className="text-right">Feitas</th><th className="text-right">No-show</th><th className="text-right">Canceladas</th><th /></tr>
+                <tr><th>Dia</th><th>Pessoa</th><th className="text-right">Feitas</th><th className="text-right">No-show</th><th className="text-right">Canceladas</th><th className="text-right">Reagendadas</th><th /></tr>
               </thead>
               <tbody>
                 {[...lotes.entries()].slice(0, 40).map(([id, l]) => (
@@ -83,6 +84,7 @@ export default async function RegistrarReunioesPage({ searchParams }: { searchPa
                     <td className="text-right font-semibold">{l.feitas}</td>
                     <td className="text-right">{l.noShow}</td>
                     <td className="text-right">{l.canceladas}</td>
+                    <td className="text-right">{l.reagendadas}</td>
                     <td className="text-right"><DesfazerLote loteId={id} /></td>
                   </tr>
                 ))}

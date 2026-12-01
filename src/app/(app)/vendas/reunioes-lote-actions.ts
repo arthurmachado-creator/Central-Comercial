@@ -19,6 +19,7 @@ const schema = z.object({
   realizadas: qtd("Reuniões feitas"),
   no_show: qtd("No-show"),
   canceladas: qtd("Canceladas"),
+  reagendadas: qtd("Reagendadas"),
   operacao: z.string().trim().max(120, "Nome da operação muito longo.").optional().transform((v) => (v ? v : null)),
 });
 
@@ -26,15 +27,15 @@ const schema = z.object({
 export async function registrarReunioesLote(_: EstadoLote, form: FormData): Promise<EstadoLote> {
   const { supabase, perfil } = await exigirPerfil();
   if (!ehLider(perfil)) return { erro: "Só gestor e supervisor lançam reuniões em lote." };
-  const chaves = ["pessoa", "papel", "data", "realizadas", "no_show", "canceladas", "operacao"];
+  const chaves = ["pessoa", "papel", "data", "realizadas", "no_show", "canceladas", "reagendadas", "operacao"];
   const bruto = Object.fromEntries(chaves.map((k) => [k, (form.get(k) as string | null) ?? undefined]));
   const campos = Object.fromEntries(Object.entries(bruto).map(([k, v]) => [k, v ?? ""])) as Record<string, string>;
   const p = schema.safeParse(bruto);
   if (!p.success) return { erro: p.error.issues[0].message, campos };
   const d = p.data;
   if (d.data > hojeISO()) return { erro: "A data não pode ser no futuro.", campos };
-  const total = d.realizadas + d.no_show + d.canceladas;
-  if (total === 0) return { erro: "Informe pelo menos uma reunião (feita, no-show ou cancelada).", campos };
+  const total = d.realizadas + d.no_show + d.canceladas + d.reagendadas;
+  if (total === 0) return { erro: "Informe pelo menos uma reunião (feita, no-show, cancelada ou reagendada).", campos };
 
   const loteId = randomUUID();
   const base = {
@@ -51,12 +52,13 @@ export async function registrarReunioesLote(_: EstadoLote, form: FormData): Prom
     ...Array.from({ length: d.realizadas }, () => ({ ...base, status: "realizada" })),
     ...Array.from({ length: d.no_show }, () => ({ ...base, status: "no_show" })),
     ...Array.from({ length: d.canceladas }, () => ({ ...base, status: "cancelada" })),
+    ...Array.from({ length: d.reagendadas }, () => ({ ...base, status: "remarcada" })),
   ];
   const { error } = await supabase.from("reunioes").insert(linhas);
   if (error) return { erro: mensagemErro(error), campos };
   ["/vendas", "/sdr", "/performance", "/relatorios", "/", "/vendas/registrar-reunioes"].forEach((c) => revalidatePath(c));
   return {
-    ok: `Lançado para ${d.data.split("-").reverse().join("/")}: ${d.realizadas} ${d.realizadas === 1 ? "feita" : "feitas"}, ${d.no_show} no-show, ${d.canceladas} ${d.canceladas === 1 ? "cancelada" : "canceladas"}.`,
+    ok: `Lançado para ${d.data.split("-").reverse().join("/")}: ${d.realizadas} ${d.realizadas === 1 ? "feita" : "feitas"}, ${d.no_show} no-show, ${d.canceladas} ${d.canceladas === 1 ? "cancelada" : "canceladas"}, ${d.reagendadas} ${d.reagendadas === 1 ? "reagendada" : "reagendadas"}.`,
     loteId,
   };
 }

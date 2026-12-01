@@ -71,11 +71,12 @@ export function FormReunioesLote({ pessoas, hoje, inicial }: { pessoas: Pessoa[]
         </div>
       </fieldset>
 
-      <div key={chave} className="grid grid-cols-3 gap-3 sm:col-span-2">
+      <div key={chave} className="grid grid-cols-2 gap-3 sm:col-span-2 sm:grid-cols-4">
         {[
           ["realizadas", "Reuniões feitas", "Aconteceram"],
           ["no_show", "No-show", "Lead não apareceu"],
           ["canceladas", "Canceladas", "Opcional"],
+          ["reagendadas", "Reagendadas", "Remarcadas para outro dia"],
         ].map(([nome, rot, dica]) => (
           <div key={nome}>
             <label htmlFor={nome} className="rotulo">{rot}</label>
