@@ -15,6 +15,42 @@ function erroChamada(e: { code?: string; message?: string }) {
   return mensagemErro(e);
 }
 
+type Cliente = Awaited<ReturnType<typeof exigirPerfil>>["supabase"];
+
+/** É a daily do dia? (o primeiro encontro ativo daquele dia da semana, a mesma regra da tela Presença) */
+async function ehDailyDoDia(supabase: Cliente, ritualId: string, data: string) {
+  const diaSemana = ((new Date(`${data}T12:00:00`).getDay() + 6) % 7) + 1;
+  const { data: primeiro } = await supabase.from("rituais").select("id").eq("ativo", true).eq("dia_semana", diaSemana).order("hora").limit(1).maybeSingle();
+  return primeiro?.id === ritualId;
+}
+
+/**
+ * Daily → Presença do dia. Não apaga nem rebaixa o que já foi lançado na Presença:
+ * - esteve na daily: vira "presente" (se não havia registro ou estava como falta; atraso continua atraso);
+ * - não veio: vira "ausente" só se ainda não havia registro (dá para trocar para "chegou depois" na Presença);
+ * - justificou: vira "falta justificada" só se ainda não havia registro.
+ */
+async function sincronizarPresenca(supabase: Cliente, data: string, ids: string[], status: StatusChamada, observacao: string | null) {
+  if (!ids.length) return;
+  const { data: existentes } = await supabase.from("presencas").select("colaborador_id, status").eq("data", data).in("colaborador_id", ids);
+  const atual = new Map((existentes ?? []).map((p) => [p.colaborador_id, p.status as string]));
+  const linhas = ids.flatMap((id) => {
+    const tem = atual.get(id);
+    if (status === "presente" || status === "atrasado") {
+      if (!tem || tem === "ausente") return [{ colaborador_id: id, data, status: status === "atrasado" ? "atrasado" : "presente" }];
+      return [];
+    }
+    if (tem) return [];
+    if (status === "ausente") return [{ colaborador_id: id, data, status: "ausente" }];
+    return [{ colaborador_id: id, data, status: "justificada", justificativa: observacao || "Justificado na daily" }];
+  });
+  if (linhas.length) await supabase.from("presencas").upsert(linhas, { onConflict: "colaborador_id,data" });
+}
+
+function revalidarPresenca(ritualId: string) {
+  ["/rotina", `/rotina/${ritualId}`, "/presenca", "/semanal", "/"].forEach((c) => revalidatePath(c));
+}
+
 /** Marca (ou limpa, com status null) a presença de uma pessoa num encontro */
 export async function marcarChamada(ritualId: string, data: string, colaboradorId: string, status: StatusChamada | null, observacao?: string | null): Promise<EstadoRotina> {
   const { supabase, perfil } = await exigirPerfil();
@@ -30,8 +66,9 @@ export async function marcarChamada(ritualId: string, data: string, colaboradorI
           .from("ritual_presencas")
           .upsert({ ritual_id: ritualId, data, colaborador_id: colaboradorId, status, observacao: obs }, { onConflict: "ritual_id,data,colaborador_id" });
   if (error) return { erro: erroChamada(error) };
-  revalidatePath("/rotina");
-  revalidatePath(`/rotina/${ritualId}`);
+  // Daily do dia: leva para a Presença também
+  if (status !== null && (await ehDailyDoDia(supabase, ritualId, data))) await sincronizarPresenca(supabase, data, [colaboradorId], status, obs);
+  revalidarPresenca(ritualId);
   return { ok: "Salvo", salvoEm: Date.now() };
 }
 
@@ -48,8 +85,8 @@ export async function marcarTodosPresentes(form: FormData) {
       onConflict: "ritual_id,data,colaborador_id",
       ignoreDuplicates: true,
     });
-  revalidatePath(`/rotina/${ritualId}`);
-  revalidatePath("/rotina");
+  if (await ehDailyDoDia(supabase, ritualId, data)) await sincronizarPresenca(supabase, data, ids, "presente", null);
+  revalidarPresenca(ritualId);
 }
 
 const ritualSchema = z.object({
