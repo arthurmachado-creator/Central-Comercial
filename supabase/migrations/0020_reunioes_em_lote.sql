@@ -8,3 +8,4 @@
 
 alter table public.reunioes add column if not exists lote_id uuid;
 create index if not exists reunioes_lote_idx on public.reunioes (lote_id) where lote_id is not null;
+  

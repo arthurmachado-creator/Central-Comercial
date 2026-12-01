@@ -6,6 +6,8 @@ import { ehDataISO, ehDiaUtil, ehUUID, hojeISO, parseISO, somarDias } from "@/li
 import { ROTULO_FUNCAO, type Funcao } from "@/lib/rotulos";
 import { LinhaPresenca, type RegistroPresenca } from "./linha";
 import { FormExpediente } from "./expediente";
+import { DataAuto } from "@/components/data-auto";
+import { dataBR } from "@/lib/formato";
 import { marcarPresentes } from "./actions";
 
 export const metadata = { title: "Presença" };
@@ -27,7 +29,8 @@ export default async function PresencaPage({ searchParams }: { searchParams: Pro
     .eq("ativo", true)
     .order("nome_completo");
   if (equipe) qc = qc.eq("equipe_id", equipe);
-  if (!gestor) qc = qc.neq("id", perfil.id); // supervisor não lança a própria presença
+  // Presença é do time: gestores e supervisores (e quem está lançando) não entram na lista
+  qc = qc.neq("id", perfil.id).not("funcao", "in", "(gestor,supervisor)");
 
   const [{ data: colabsRaw }, { data: pres }, { data: equipes }, { data: cfg }] = await Promise.all([
     qc,
@@ -62,7 +65,7 @@ export default async function PresencaPage({ searchParams }: { searchParams: Pro
         <Link href={link(somarDias(data, -1))} className="botao-secundario" aria-label="Dia anterior">‹</Link>
         <div>
           <label htmlFor="data" className="rotulo">Data</label>
-          <input id="data" name="data" type="date" defaultValue={data} max={somarDias(hoje, 30)} className="campo" />
+          <DataAuto valor={data} max={somarDias(hoje, 30)} />
         </div>
         <Link href={link(somarDias(data, 1))} className="botao-secundario" aria-label="Próximo dia">›</Link>
         <div>
@@ -76,6 +79,12 @@ export default async function PresencaPage({ searchParams }: { searchParams: Pro
         {data !== hoje && <Link href="/presenca" className="botao-secundario">Hoje</Link>}
       </form>
 
+      {data !== hoje && (
+        <p className="mb-4 rounded-lg border border-marca-600 bg-marca-50 px-3 py-2 text-sm font-semibold">
+          Atenção: você está lançando a presença de {data < hoje ? "um dia que já passou" : "um dia futuro"} ({dataBR(data)}), não de hoje.{" "}
+          <Link href="/presenca" className="underline">Ir para hoje</Link>
+        </p>
+      )}
       {!ehDiaUtil(data) && <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">Fim de semana: os registros são salvos, mas dias sem registro no fim de semana não geram alerta.</p>}
 
       <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">

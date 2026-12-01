@@ -56,7 +56,7 @@ export async function registrarReunioesLote(_: EstadoLote, form: FormData): Prom
   if (error) return { erro: mensagemErro(error), campos };
   ["/vendas", "/sdr", "/performance", "/relatorios", "/", "/vendas/registrar-reunioes"].forEach((c) => revalidatePath(c));
   return {
-    ok: `Lançado: ${d.realizadas} ${d.realizadas === 1 ? "feita" : "feitas"}, ${d.no_show} no-show, ${d.canceladas} ${d.canceladas === 1 ? "cancelada" : "canceladas"}.`,
+    ok: `Lançado para ${d.data.split("-").reverse().join("/")}: ${d.realizadas} ${d.realizadas === 1 ? "feita" : "feitas"}, ${d.no_show} no-show, ${d.canceladas} ${d.canceladas === 1 ? "cancelada" : "canceladas"}.`,
     loteId,
   };
 }

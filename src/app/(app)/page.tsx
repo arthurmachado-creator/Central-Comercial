@@ -2,6 +2,7 @@ import Link from "next/link";
 import { exigirPerfil, ehLider } from "@/lib/sessao";
 import { Cabecalho } from "@/components/cabecalho";
 import { Aviso } from "@/components/aviso";
+import { DataAuto } from "@/components/data-auto";
 import { ehDataISO, hojeISO, intervalo, moeda, num, pct, type Periodo } from "@/lib/formato";
 import { ROTULO_FUNCAO, type Funcao } from "@/lib/rotulos";
 
@@ -46,19 +47,35 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
   const ating = r.atingimento_metas;
   const tomAting = ating == null ? "cinza" : ating >= 100 ? "verde" : ating >= 70 ? "amarelo" : "vermelho";
   const presentes = Number(r.presentes ?? 0) + Number(r.atrasados ?? 0);
+  const ausentes = Number(r.ausentes ?? 0);
+  const registrados = presentes + ausentes + Number(r.justificadas ?? 0) + Number(r.folgas ?? 0);
+  const semRegistro = Number(r.sem_registro ?? 0);
+  // Presença: sem nada lançado não é "ninguém veio"; na semana/mês vira assiduidade (dias presentes ÷ dias lançados)
+  const presencaCard =
+    registrados === 0
+      ? { titulo: "Presença", valor: "—", detalhe: periodo === "dia" ? "Ainda não lançada hoje" : "Nada lançado no período", destaque: false, alerta: false }
+      : periodo === "dia"
+        ? {
+            titulo: "Presença",
+            valor: `${num(presentes)}/${num(r.colaboradores)}`,
+            detalhe: [ausentes ? `${num(ausentes)} ${ausentes === 1 ? "falta" : "faltas"}` : "", Number(r.atrasados) ? `${num(r.atrasados)} atrasos` : "", semRegistro ? `${num(semRegistro)} sem registro` : ""].filter(Boolean).join(" · ") || "Todos presentes",
+            destaque: false,
+            alerta: ausentes > 0,
+          }
+        : {
+            titulo: "Assiduidade",
+            valor: pct(presentes + ausentes ? Math.round((presentes / (presentes + ausentes)) * 1000) / 10 : null),
+            detalhe: `${num(ausentes)} ${ausentes === 1 ? "falta" : "faltas"} · ${num(r.atrasados)} atrasos${semRegistro ? ` · ${num(semRegistro)} dias sem registro` : ""}`,
+            destaque: false,
+            alerta: ausentes > 0,
+          };
 
   // Os 4 números que importam; o resto fica em "Ver mais números"
   const principais = [
     { titulo: "Faturamento", valor: moeda(r.faturamento), detalhe: `${num(r.vendas)} ${Number(r.vendas) === 1 ? "venda" : "vendas"} · ticket ${r.ticket_medio ? moeda(r.ticket_medio) : "—"}`, destaque: true, alerta: false },
     { titulo: "Reuniões feitas", valor: num(r.reunioes_realizadas), detalhe: `${num(r.no_show)} no-show · comparecimento ${pct(r.taxa_comparecimento)}`, destaque: false, alerta: false },
     { titulo: "Prospecções", valor: num(r.prospeccoes), detalhe: `${num(r.reunioes_agendadas)} reuniões agendadas`, destaque: false, alerta: false },
-    {
-      titulo: "Presença",
-      valor: `${num(presentes)}/${num(r.colaboradores)}`,
-      detalhe: Number(r.ausentes) > 0 ? `${num(r.ausentes)} ${Number(r.ausentes) === 1 ? "falta" : "faltas"} · ${num(r.atrasados)} atrasos` : `${num(r.atrasados)} atrasos`,
-      destaque: false,
-      alerta: Number(r.ausentes) > 0,
-    },
+    presencaCard,
   ];
   const mais: [string, string, string][] = [
     ["Contatos efetivos", num(r.contatos_efetivos), `${num(r.ligacoes)} ligações · ${num(r.ligacoes_atendidas)} atendidas`],
@@ -91,8 +108,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
           ))}
         </div>
         <input type="hidden" name="periodo" value={periodo} />
-        <label htmlFor="data" className="sr-only">Data de referência</label>
-        <input id="data" name="data" type="date" defaultValue={data} className="campo w-auto" />
+        <DataAuto valor={data} className="campo w-auto" rotuloOculto="Data de referência" />
         {lider && equipes.length > 1 && (
           <>
             <label htmlFor="equipe" className="sr-only">Equipe</label>

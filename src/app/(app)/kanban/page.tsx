@@ -2,6 +2,7 @@ import Link from "next/link";
 import { exigirPerfil, ehLider } from "@/lib/sessao";
 import { Cabecalho } from "@/components/cabecalho";
 import { Aviso } from "@/components/aviso";
+import { DataAuto } from "@/components/data-auto";
 import { diretorio, pessoasGerenciaveis } from "@/lib/pessoas";
 import { ehDataISO, ehUUID, hojeISO, parseISO, somarDias } from "@/lib/formato";
 import { NovaMeta, Quadro, TrazerPendentes, type Cartao } from "./quadro";
@@ -57,7 +58,7 @@ export default async function KanbanPage({ searchParams }: { searchParams: Promi
       <form method="get" className="cartao mb-4 flex flex-wrap items-end gap-3 p-4">
         <div>
           <label htmlFor="data" className="rotulo">Dia</label>
-          <input id="data" name="data" type="date" defaultValue={data} className="campo" />
+          <DataAuto valor={data} />
         </div>
         {lider && (
           <div className="min-w-[220px]">

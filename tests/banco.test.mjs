@@ -68,6 +68,8 @@ await db.exec(migracao("0019_inside_sales.sql"));
 await db.exec(migracao("0019_inside_sales.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec(migracao("0020_reunioes_em_lote.sql"));
 await db.exec(migracao("0020_reunioes_em_lote.sql")); // 2ª vez: precisa rodar sem erro
+await db.exec(migracao("0021_painel_so_time.sql"));
+await db.exec(migracao("0021_painel_so_time.sql")); // 2ª vez: precisa rodar sem erro
 await db.exec("set timezone to 'America/Sao_Paulo'");
 await db.exec(`
   grant usage on schema auth to authenticated;
@@ -512,6 +514,11 @@ const [depoisSdr] = await como(uGestor, () => q("select reunioes_realizadas r, n
 espera(Number(depoisSdr.r) - Number(antesSdr?.r ?? 0) === 5 && Number(depoisSdr.n) - Number(antesSdr?.n ?? 0) === 2, "lote de 5 feitas e 2 no-show entra no Painel dos SDRs", JSON.stringify({ antesSdr, depoisSdr }));
 const apagLote = await como(uSup, () => q("delete from reunioes where lote_id = $1 returning id", [lote]));
 espera(apagLote.length === 7, "supervisor desfaz o lote inteiro de uma vez");
+
+console.log("\n29. Painel conta só o time comercial");
+const [rp] = await como(uGestor, () => q("select (resumo_operacao('2026-11-30','2026-11-30', null, null))->>'colaboradores' n"));
+const [tot] = await q("select count(*)::int n from colaboradores where ativo and funcao::text not in ('gestor','supervisor')");
+espera(Number(rp.n) === tot.n, "gestor e supervisor não entram na contagem de presença do painel", JSON.stringify({ rp, tot }));
 
 console.log(`\n${ok} testes passaram, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

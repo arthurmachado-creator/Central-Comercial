@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { hojeISO, somarDias, type Periodo } from "@/lib/formato";
+import { DataAuto } from "@/components/data-auto";
 
 /** Filtro de período (dia/semana/mês) + equipe (+ colaborador, opcional), com navegação anterior/próximo */
 export function FiltroPeriodo({
@@ -38,7 +39,7 @@ export function FiltroPeriodo({
       </div>
       <div>
         <label htmlFor="data" className="rotulo">Data de referência</label>
-        <input id="data" name="data" type="date" defaultValue={data} className="campo" />
+        <DataAuto valor={data} />
       </div>
       {equipes && (
         <div>

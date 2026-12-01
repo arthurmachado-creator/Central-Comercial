@@ -16,6 +16,8 @@ export function FormReunioesLote({ pessoas, hoje, inicial }: { pessoas: Pessoa[]
   const pessoa = pessoas.find((p) => p.id === pessoaId);
   const [papel, setPapel] = useState(v.papel ?? (pessoa ? papelPadrao(pessoa.funcao) : "closer"));
   const [chave, setChave] = useState(0);
+  // Data controlada: depois de lançar, o formulário é limpo, mas a data escolhida continua (não volta para hoje)
+  const [dia, setDia] = useState(v.data ?? hoje);
   const router = useRouter();
   const [desfazendo, iniciar] = useTransition();
   const [msgDesfazer, setMsgDesfazer] = useState<string | null>(null);
@@ -42,7 +44,8 @@ export function FormReunioesLote({ pessoas, hoje, inicial }: { pessoas: Pessoa[]
       </div>
       <div>
         <label htmlFor="data" className="rotulo">Dia *</label>
-        <input id="data" name="data" type="date" max={hoje} defaultValue={v.data ?? hoje} className="campo" />
+        <input id="data" name="data" type="date" max={hoje} value={dia} onChange={(e) => setDia(e.target.value)} className="campo" />
+        {dia !== hoje && <p className="mt-1 text-xs font-semibold text-marca-600">Lançando para {dia.split("-").reverse().join("/")}, não para hoje.</p>}
       </div>
 
       <fieldset className="sm:col-span-2">
